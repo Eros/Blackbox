@@ -1,0 +1,134 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.IO;
+using UnityEngine;
+using UnityEngine.SceneManagement;
+using Object = UnityEngine.Object;
+
+namespace Nerdova.Blackbox
+{
+    /// <summary>Entry point for captures and save states.</summary>
+    public static class Blackbox
+    {
+        static readonly Dictionary<string, Snapshot> SavedStates = new();
+        static readonly Dictionary<string, ISnapshotable> RegisteredSystems = new();
+
+        /// <summary>What captures record. Filtered-out state is left as it is on restore.</summary>
+        public static CaptureFilter Filter { get; set; } = new();
+
+        /// <summary>The save state most recently saved in this play session.</summary>
+        public static string LastStateName { get; private set; }
+
+        /// <summary>Where save states are written: Captures next to Assets in the editor, persistent data in a player.</summary>
+        public static string CaptureDirectory => Application.isEditor
+            ? Path.Combine(Path.GetDirectoryName(Application.dataPath) ?? string.Empty, "Captures")
+            : Path.Combine(Application.persistentDataPath, "Blackbox");
+
+        internal static string SessionId { get; private set; } = NewSessionId();
+
+        internal static IReadOnlyDictionary<string, ISnapshotable> Systems => RegisteredSystems;
+
+        /// <summary>Captures the current state without saving it to disk.</summary>
+        public static Snapshot Capture(string name)
+        {
+            var snapshot = SnapshotCapture.Capture(name, Filter, out var objectCount);
+            var gaps = snapshot.Coverage.Entries.Count;
+            var summary = $"Blackbox captured '{name}': {objectCount} objects, {snapshot.SizeInBytes / 1024f:0.0} KB";
+            if (gaps == 0)
+                Debug.Log(summary + ".");
+            else
+                Debug.LogWarning($"{summary}, {gaps} coverage gaps:\n{snapshot.Coverage}");
+            return snapshot;
+        }
+
+        /// <summary>Captures the current state, keeps it for this session and writes it to <see cref="CaptureDirectory"/>.</summary>
+        public static Snapshot SaveState(string name)
+        {
+            var snapshot = Capture(name);
+            SavedStates[name] = snapshot;
+            LastStateName = name;
+            snapshot.Save(StatePath(name));
+            return snapshot;
+        }
+
+        /// <summary>Restores a save state by name, from this session or from <see cref="CaptureDirectory"/>.</summary>
+        public static Coroutine LoadState(string name, bool pause = false) =>
+            Restore(SavedStates.TryGetValue(name, out var snapshot) ? snapshot : Snapshot.Load(StatePath(name)), pause);
+
+        /// <summary>
+        /// Restores a snapshot and hands control back to normal play. Completes immediately when nothing needed loading or
+        /// re-creating; otherwise yield on it to wait for missing scenes and the second pass that runs after Start.
+        /// </summary>
+        public static Coroutine Restore(Snapshot snapshot, bool pause = false)
+        {
+            if (!Application.isPlaying)
+                throw new InvalidOperationException("Blackbox restores save states in Play Mode only.");
+            return BlackboxRunner.Instance.StartCoroutine(RestoreRoutine(snapshot, pause));
+        }
+
+        /// <summary>Instantiates a prefab and records it as the source, so a restore can re-create the instance after it is destroyed.</summary>
+        public static GameObject Spawn(GameObject prefab, Transform parent = null) => Track(Object.Instantiate(prefab, parent), prefab);
+
+        /// <inheritdoc cref="Spawn(GameObject, Transform)"/>
+        public static GameObject Spawn(GameObject prefab, Vector3 position, Quaternion rotation, Transform parent = null) =>
+            Track(Object.Instantiate(prefab, position, rotation, parent), prefab);
+
+        /// <summary>Includes a system outside the scene, such as a static manager, in every capture under a fixed key.</summary>
+        public static void Register(string key, ISnapshotable system) => RegisteredSystems[key] = system;
+
+        public static void Unregister(string key) => RegisteredSystems.Remove(key);
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        static void ResetSession()
+        {
+            SavedStates.Clear();
+            RegisteredSystems.Clear();
+            LastStateName = null;
+            SessionId = NewSessionId();
+        }
+
+        static string NewSessionId() => Guid.NewGuid().ToString("N");
+
+        static string StatePath(string name) => Path.Combine(CaptureDirectory, name + ".snap");
+
+        static GameObject Track(GameObject instance, GameObject prefab)
+        {
+            if (!instance.TryGetComponent<SnapshotId>(out var id))
+                id = instance.AddComponent<SnapshotId>();
+            id.SourcePrefab = prefab;
+            _ = id.Key;
+            return instance;
+        }
+
+        static IEnumerator RestoreRoutine(Snapshot snapshot, bool pause)
+        {
+            foreach (var path in SnapshotRestore.MissingScenePaths(snapshot))
+                yield return LoadScene(path);
+
+            var report = new CoverageReport();
+            if (SnapshotRestore.Apply(snapshot, report, true))
+            {
+                var reapply = BlackboxReapply.Schedule(snapshot, report);
+                yield return new WaitUntil(() => reapply.IsDone);
+            }
+
+            if (report.Entries.Count == 0)
+                Debug.Log($"Blackbox restored '{snapshot.Name}'.");
+            else
+                Debug.LogWarning($"Blackbox restored '{snapshot.Name}' with {report.Entries.Count} gaps:\n{report}");
+
+            if (pause)
+                Debug.Break();
+        }
+
+        static AsyncOperation LoadScene(string path)
+        {
+#if UNITY_EDITOR
+            return UnityEditor.SceneManagement.EditorSceneManager.LoadSceneAsyncInPlayMode(path, new LoadSceneParameters(LoadSceneMode.Additive));
+#else
+            return SceneManager.LoadSceneAsync(path, LoadSceneMode.Additive);
+#endif
+        }
+    }
+}

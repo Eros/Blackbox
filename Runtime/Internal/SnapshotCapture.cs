@@ -1,0 +1,208 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using UnityEngine;
+using UnityEngine.SceneManagement;
+using Object = UnityEngine.Object;
+
+namespace Nerdova.Blackbox
+{
+    internal static class SnapshotCapture
+    {
+        static readonly List<Component> Components = new();
+        static readonly List<Transform> Nodes = new();
+        static readonly List<string> Paths = new();
+
+        public static Snapshot Capture(string name, CaptureFilter filter, out int objectCount)
+        {
+            var report = new CoverageReport();
+            var (roots, filteredKeys) = CollectRoots(filter, report);
+            var scenes = CollectScenes(filter, report);
+
+            using var stream = new MemoryStream();
+            using (var writer = new SnapshotWriter(stream))
+            {
+                var fields = new FieldWriter(writer, report, filter);
+                SnapshotFormat.WriteHeader(writer, name);
+
+                writer.Write(scenes.Count);
+                foreach (var scene in scenes)
+                {
+                    writer.Write(scene.name);
+                    writer.Write(scene.path);
+                }
+
+                writer.Write(filteredKeys.Count);
+                foreach (var key in filteredKeys)
+                    writer.Write(key);
+
+                TimeState.Write(writer, fields);
+                writer.Write(SnapshotId.SpawnSequence);
+                WriteSystems(writer, report);
+
+                writer.Write(roots.Count);
+                foreach (var root in roots)
+                    WriteRoot(writer, fields, filter, root, report);
+
+                fields.WritePool();
+                SnapshotFormat.WriteFooter(writer, report);
+            }
+
+            objectCount = roots.Count;
+            return new Snapshot(name, stream.ToArray(), report);
+        }
+
+        static (List<SnapshotId> Roots, List<Hash128> FilteredKeys) CollectRoots(CaptureFilter filter, CoverageReport report)
+        {
+            var roots = new List<SnapshotId>();
+            var filteredKeys = new List<Hash128>();
+            var keys = new HashSet<Hash128>();
+            foreach (var id in Object.FindObjectsByType<SnapshotId>(FindObjectsInactive.Include))
+            {
+                var scene = id.gameObject.scene;
+                if (!scene.isLoaded)
+                    continue;
+
+                if (filter.Excludes(scene) || filter.Excludes(id.transform.root.gameObject))
+                    filteredKeys.Add(id.Key);
+                else if (keys.Add(id.Key))
+                    roots.Add(id);
+                else
+                    report.Add(id.name, "shares its SnapshotId key with another object; skipped");
+            }
+
+            return (roots, filteredKeys);
+        }
+
+        static List<Scene> CollectScenes(CaptureFilter filter, CoverageReport report)
+        {
+            var scenes = new List<Scene>();
+            for (var i = 0; i < SceneManager.sceneCount; i++)
+            {
+                var scene = SceneManager.GetSceneAt(i);
+                if (!scene.isLoaded || filter.Excludes(scene))
+                    continue;
+
+                scenes.Add(scene);
+                foreach (var root in scene.GetRootGameObjects())
+                    if (!root.TryGetComponent<SnapshotId>(out _) && !filter.Excludes(root))
+                        report.Add($"{scene.name}/{root.name}", "scene root has no SnapshotId; not captured");
+            }
+
+            return scenes;
+        }
+
+        static void WriteSystems(SnapshotWriter writer, CoverageReport report)
+        {
+            writer.Write(Blackbox.Systems.Count);
+            foreach (var (key, system) in Blackbox.Systems)
+            {
+                writer.Write(key);
+                WriteCustom(writer, system, key, report);
+            }
+        }
+
+        static void WriteRoot(SnapshotWriter writer, FieldWriter fields, CaptureFilter filter, SnapshotId id, CoverageReport report)
+        {
+            var gameObject = id.gameObject;
+            writer.Write(id.Key);
+            writer.Write(gameObject.name);
+            writer.Write(id.IsEmbedded);
+            WritePrefab(writer, id);
+            writer.Write(gameObject.scene.name);
+            writer.Write(gameObject.scene.path);
+            WriteParent(writer, id, report);
+
+            Nodes.Clear();
+            Paths.Clear();
+            HierarchyPath.Collect(id.transform, Nodes, Paths);
+            writer.Write(Nodes.Count);
+            for (var i = 0; i < Nodes.Count; i++)
+            {
+                writer.Write(Paths[i]);
+                writer.Write(Nodes[i].gameObject.activeSelf);
+                WriteComponents(writer, fields, filter, Nodes[i].gameObject, report);
+            }
+        }
+
+        static void WritePrefab(SnapshotWriter writer, SnapshotId id)
+        {
+            if (id.SourcePrefab != null)
+                AssetRefs.Write(writer, id.SourcePrefab);
+            else if (!string.IsNullOrEmpty(id.PrefabGuid))
+                AssetRefs.WriteGuid(writer, id.PrefabGuid);
+            else
+                writer.Write((byte)RefKind.Null);
+        }
+
+        static void WriteParent(SnapshotWriter writer, SnapshotId id, CoverageReport report)
+        {
+            var parent = id.transform.parent;
+            var owner = parent != null ? parent.GetComponentInParent<SnapshotId>(true) : null;
+            if (parent != null && owner == null)
+                report.Add(id.name, "parent has no SnapshotId; restored at the scene root");
+
+            writer.Write(owner != null);
+            if (owner == null)
+                return;
+            writer.Write(owner.Key);
+            writer.Write(HierarchyPath.From(owner.transform, parent));
+        }
+
+        static void WriteComponents(SnapshotWriter writer, FieldWriter fields, CaptureFilter filter, GameObject gameObject, CoverageReport report)
+        {
+            gameObject.GetComponents(Components);
+            Components.RemoveAll(component => component == null || component is SnapshotId || IsExcluded(component.GetType(), filter));
+            writer.Write(Components.Count);
+            foreach (var component in Components)
+            {
+                var type = component.GetType();
+                var kind = Serializers.KindOf(component);
+                writer.Write(TypeNames.Of(type));
+                writer.Write(ComponentLookup.Occurrence(component));
+                writer.Write(Serializers.EnabledState(component));
+                writer.Write((byte)kind);
+                writer.Write(Serializers.Version);
+
+                var start = writer.BeginBlock();
+                try
+                {
+                    Serializers.Write(kind, component, writer, fields);
+                }
+                catch (Exception exception)
+                {
+                    writer.Rewind(start);
+                    report.Add(type.Name, $"capture failed: {exception.Message}");
+                }
+
+                writer.EndBlock(start);
+
+                var custom = component as ISnapshotable;
+                writer.Write(custom != null);
+                if (custom != null)
+                    WriteCustom(writer, custom, type.Name, report);
+
+                if (kind == SerializerKind.None && custom == null && !Serializers.IsStateless(component))
+                    report.Add(type.Name, "no serializer; only its enabled state is captured");
+            }
+        }
+
+        static void WriteCustom(SnapshotWriter writer, ISnapshotable custom, string subject, CoverageReport report)
+        {
+            var start = writer.BeginBlock();
+            try
+            {
+                custom.Capture(writer);
+            }
+            catch (Exception exception)
+            {
+                writer.Rewind(start);
+                report.Add(subject, $"ISnapshotable.Capture threw: {exception.Message}");
+            }
+
+            writer.EndBlock(start);
+        }
+
+        static bool IsExcluded(Type type, CaptureFilter filter) => type.IsDefined(typeof(NoSnapshotAttribute), true) || filter.Excludes(type);
+    }
+}

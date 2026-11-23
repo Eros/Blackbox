@@ -1,0 +1,122 @@
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace Nerdova.Blackbox
+{
+    /// <summary>
+    /// Gives a GameObject hierarchy a key that stays the same across sessions. Everything below it, down to the next
+    /// SnapshotId, is captured with it. The editor adds one to every scene root and prefab root when they are saved.
+    /// </summary>
+    [DisallowMultipleComponent]
+    [DefaultExecutionOrder(-32000)]
+    public sealed class SnapshotId : MonoBehaviour
+    {
+        internal const string SceneKeyField = nameof(_sceneKey);
+        internal const string PrefabGuidField = nameof(_prefabGuid);
+        internal const string EmbeddedField = nameof(_embedded);
+
+        const uint SpawnKeyTag = 0x424C4B42;
+
+        static readonly HashSet<Hash128> ClaimedSceneKeys = new();
+
+        [SerializeField] Hash128 _sceneKey;
+        [SerializeField] string _prefabGuid;
+        [SerializeField] bool _embedded;
+
+        Hash128 _key;
+        bool _hasKey;
+        bool _claimedSceneKey;
+
+        public Hash128 Key
+        {
+            get
+            {
+                if (!_hasKey)
+                    ResolveKey();
+                return _key;
+            }
+        }
+
+        internal bool IsEmbedded => _embedded;
+
+        internal string PrefabGuid => _prefabGuid;
+
+        internal GameObject SourcePrefab { get; set; }
+
+        internal static uint SpawnSequence { get; set; }
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        static void ResetStatics()
+        {
+            ClaimedSceneKeys.Clear();
+            SpawnSequence = 0;
+        }
+
+        void Awake()
+        {
+            if (!_hasKey)
+                ResolveKey();
+        }
+
+        void OnDestroy()
+        {
+            if (_claimedSceneKey)
+                ClaimedSceneKeys.Remove(_key);
+        }
+
+        internal void AssignKey(Hash128 key)
+        {
+            ReleaseSceneKey();
+            SetKey(key);
+            foreach (var child in GetComponentsInChildren<SnapshotId>(true))
+                if (child != this && child._embedded && child.TryGetOwner(out var owner))
+                    child.SetKey(child.Derive(owner));
+        }
+
+        void ResolveKey()
+        {
+            if (_embedded && TryGetOwner(out var owner))
+            {
+                SetKey(Derive(owner));
+                return;
+            }
+
+            if (_sceneKey.isValid && ClaimedSceneKeys.Add(_sceneKey))
+            {
+                _claimedSceneKey = true;
+                SetKey(_sceneKey);
+                return;
+            }
+
+            SetKey(new Hash128(SpawnKeyTag, ++SpawnSequence, 0u, 0u));
+        }
+
+        void SetKey(Hash128 key)
+        {
+            _key = key;
+            _hasKey = true;
+        }
+
+        void ReleaseSceneKey()
+        {
+            if (!_claimedSceneKey)
+                return;
+            ClaimedSceneKeys.Remove(_key);
+            _claimedSceneKey = false;
+        }
+
+        Hash128 Derive(SnapshotId owner)
+        {
+            var key = owner.Key;
+            key.Append(HierarchyPath.From(owner.transform, transform));
+            return key;
+        }
+
+        bool TryGetOwner(out SnapshotId owner)
+        {
+            var parent = transform.parent;
+            owner = parent != null ? parent.GetComponentInParent<SnapshotId>(true) : null;
+            return owner != null;
+        }
+    }
+}
