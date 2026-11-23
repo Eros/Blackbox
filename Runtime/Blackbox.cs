@@ -63,10 +63,33 @@ namespace Nerdova.Blackbox
         /// Restores a snapshot and hands control back to normal play. Completes immediately when nothing needed loading or
         /// re-creating; otherwise yield on it to wait for missing scenes and the second pass that runs after Start.
         /// </summary>
-        public static Coroutine Restore(Snapshot snapshot, bool pause = false)
+        public static Coroutine Restore(Snapshot snapshot, bool pause = false) => StartRestore(snapshot, pause, false);
+
+        /// <summary>Adds a named marker at the current frame of the recording.</summary>
+        public static void Mark(string label) => Recorder.AddMarker(MarkerKind.Mark, label);
+
+        /// <summary>Writes the recorder's buffer (the last <see cref="Recorder.BufferSeconds"/> of play) to a .bbrec file and returns its path.</summary>
+        public static string SaveRecording(string name)
+        {
+            var path = Path.Combine(CaptureDirectory, name + ".bbrec");
+            Recorder.Current.Save(path);
+            return path;
+        }
+
+        /// <summary>
+        /// The recorded frame being re-simulated right now, or -1 during normal play. Use it in a conditional breakpoint
+        /// to stop on a recorded frame.
+        /// </summary>
+        public static int ReplayingFrame { get; internal set; } = -1;
+
+        // A restore from user code jumps state somewhere the recording cannot follow, so the buffer starts again; the
+        // timeline restores the live state it left and keeps the buffer.
+        internal static Coroutine StartRestore(Snapshot snapshot, bool pause, bool keepRecording)
         {
             if (!Application.isPlaying)
                 throw new InvalidOperationException("Blackbox restores save states in Play Mode only.");
+            if (!keepRecording)
+                Recorder.Clear();
             return BlackboxRunner.Instance.StartCoroutine(RestoreRoutine(snapshot, pause));
         }
 
@@ -88,6 +111,7 @@ namespace Nerdova.Blackbox
             SavedStates.Clear();
             RegisteredSystems.Clear();
             LastStateName = null;
+            ReplayingFrame = -1;
             SessionId = NewSessionId();
         }
 

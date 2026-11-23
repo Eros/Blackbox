@@ -1,0 +1,65 @@
+using System.Collections;
+using NUnit.Framework;
+using UnityEngine;
+using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.LowLevel;
+using UnityEngine.TestTools;
+
+namespace Nerdova.Blackbox.InputSystem.Tests
+{
+    public class InputRecordingTests
+    {
+        private Keyboard _keyboard;
+        private GameObject _mover;
+
+        [SetUp]
+        public void SetUp()
+        {
+            _keyboard = UnityEngine.InputSystem.InputSystem.AddDevice<Keyboard>("Blackbox Test Keyboard");
+            KeyMover.Keyboard = _keyboard;
+            Recorder.Clear();
+            Recorder.KeyframeInterval = 10;
+            Recorder.Enabled = true;
+        }
+
+        [TearDown]
+        public void TearDown()
+        {
+            Timeline.Exit();
+            Recorder.Enabled = false;
+            Recorder.KeyframeInterval = 30;
+            Recorder.Clear();
+            Object.Destroy(_mover);
+            UnityEngine.InputSystem.InputSystem.RemoveDevice(_keyboard);
+        }
+
+        [UnityTest]
+        public IEnumerator ResimulationReplaysRecordedInput()
+        {
+            _mover = new GameObject("Mover", typeof(SnapshotId), typeof(KeyMover));
+            var mover = _mover.GetComponent<KeyMover>();
+            for (var frame = 0; frame < 45; frame++)
+            {
+                // Two presses, the first held across keyframe boundaries so the replay needs the keyframe's device state.
+                if (frame is 5 or 33)
+                    UnityEngine.InputSystem.InputSystem.QueueStateEvent(_keyboard, new KeyboardState(Key.Space));
+                if (frame is 27 or 38)
+                    UnityEngine.InputSystem.InputSystem.QueueStateEvent(_keyboard, new KeyboardState());
+                yield return null;
+            }
+
+            var target = Recorder.Current.LastFrame;
+            var keyframe = Recorder.Current.KeyframeAtOrBefore(Recorder.Current.FirstFrame + 15).Frame;
+            Assert.AreEqual(2, mover.presses);
+
+            // Re-simulating one frame past the keyframe restores it and replays that frame; continuing forward replays the rest.
+            Timeline.Enter();
+            yield return Timeline.Resimulate(keyframe + 1, false);
+            Assert.IsTrue(_keyboard.spaceKey.isPressed, "the keyframe's device state puts the held key back");
+            yield return Timeline.Resimulate(target, false);
+
+            Assert.AreEqual(-1, Timeline.FirstDriftFrame, $"the mover follows the recorded input (max drift {Timeline.MaxDrift})");
+            Assert.AreEqual(2, mover.presses, "presses after the keyframe are replayed, earlier ones come from the keyframe");
+        }
+    }
+}

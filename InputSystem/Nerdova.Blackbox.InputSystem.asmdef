@@ -1,0 +1,25 @@
+{
+    "name": "Nerdova.Blackbox.InputSystem",
+    "rootNamespace": "Nerdova.Blackbox.InputSystem",
+    "references": [
+        "Nerdova.Blackbox",
+        "Unity.InputSystem"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": true,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [
+        "BLACKBOX_INPUTSYSTEM"
+    ],
+    "versionDefines": [
+        {
+            "name": "com.unity.inputsystem",
+            "expression": "1.0.0",
+            "define": "BLACKBOX_INPUTSYSTEM"
+        }
+    ],
+    "noEngineReferences": false
+}

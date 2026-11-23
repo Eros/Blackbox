@@ -1,0 +1,30 @@
+{
+    "name": "Nerdova.Blackbox.InputSystem.Tests",
+    "rootNamespace": "Nerdova.Blackbox.InputSystem.Tests",
+    "references": [
+        "Nerdova.Blackbox",
+        "Unity.InputSystem",
+        "UnityEngine.TestRunner",
+        "UnityEditor.TestRunner"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": true,
+    "precompiledReferences": [
+        "nunit.framework.dll"
+    ],
+    "autoReferenced": false,
+    "defineConstraints": [
+        "UNITY_INCLUDE_TESTS",
+        "BLACKBOX_INPUTSYSTEM"
+    ],
+    "versionDefines": [
+        {
+            "name": "com.unity.inputsystem",
+            "expression": "1.0.0",
+            "define": "BLACKBOX_INPUTSYSTEM"
+        }
+    ],
+    "noEngineReferences": false
+}

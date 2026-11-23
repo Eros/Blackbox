@@ -49,6 +49,7 @@ namespace Nerdova.Blackbox
         static void ResetStatics()
         {
             ClaimedSceneKeys.Clear();
+            Active.Clear();
             SpawnSequence = 0;
         }
 
@@ -56,6 +57,26 @@ namespace Nerdova.Blackbox
         {
             if (!_hasKey)
                 ResolveKey();
+        }
+
+        // Active objects, kept so the recorder can walk them every frame without searching the scene or allocating.
+        internal static List<SnapshotId> Active { get; } = new();
+
+        private int _activeIndex = -1;
+
+        private void OnEnable()
+        {
+            _activeIndex = Active.Count;
+            Active.Add(this);
+        }
+
+        private void OnDisable()
+        {
+            var last = Active[^1];
+            Active[_activeIndex] = last;
+            last._activeIndex = _activeIndex;
+            Active.RemoveAt(Active.Count - 1);
+            _activeIndex = -1;
         }
 
         void OnDestroy()
