@@ -88,6 +88,15 @@ namespace Nerdova.Blackbox
             SessionId = NewSessionId();
         }
 
+        // Scene objects run Start on the first frame; loading before that would let Start overwrite the restored state.
+        internal static void LoadStateAfterFirstFrame(string name) => BlackboxRunner.Instance.StartCoroutine(LoadAfterFirstFrame(name));
+
+        static IEnumerator LoadAfterFirstFrame(string name)
+        {
+            yield return null;
+            yield return LoadState(name);
+        }
+
         static string NewSessionId() => Guid.NewGuid().ToString("N");
 
         static string StatePath(string name) => Path.Combine(CaptureDirectory, name + ".snap");

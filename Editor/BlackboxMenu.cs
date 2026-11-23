@@ -11,9 +11,11 @@ namespace Nerdova.Blackbox.Editor
         const string Root = "Tools/Blackbox/";
         const string SaveStateItem = Root + "Save State _F5";
         const string LoadStateItem = Root + "Load Latest State _F9";
+        const string PlayFromStateItem = Root + "Play From Latest State";
+        const string PlayFromStateKey = "Nerdova.Blackbox.PlayFromState";
 
         [MenuItem(SaveStateItem, false, 0)]
-        static void SaveState() => Blackbox.SaveState(DateTime.Now.ToString("yyyy-MM-dd_HH-mm-ss"));
+        internal static void SaveState() => Blackbox.SaveState(DateTime.Now.ToString("yyyy-MM-dd_HH-mm-ss"));
 
         [MenuItem(SaveStateItem, true)]
         static bool CanSaveState() => EditorApplication.isPlaying;
@@ -23,6 +25,26 @@ namespace Nerdova.Blackbox.Editor
 
         [MenuItem(LoadStateItem, true)]
         static bool CanLoadLatestState() => EditorApplication.isPlaying && LatestStateName() != null;
+
+        [MenuItem(PlayFromStateItem, false, 2)]
+        static void PlayFromLatestState()
+        {
+            SessionState.SetString(PlayFromStateKey, LatestStateName());
+            EditorApplication.EnterPlaymode();
+        }
+
+        [MenuItem(PlayFromStateItem, true)]
+        static bool CanPlayFromLatestState() => !EditorApplication.isPlaying && LatestStateName() != null;
+
+        [InitializeOnLoadMethod]
+        static void LoadStateOnEnteringPlayMode() => EditorApplication.playModeStateChanged += change =>
+        {
+            var name = SessionState.GetString(PlayFromStateKey, string.Empty);
+            if (change != PlayModeStateChange.EnteredPlayMode || name.Length == 0)
+                return;
+            SessionState.EraseString(PlayFromStateKey);
+            Blackbox.LoadStateAfterFirstFrame(name);
+        };
 
         [MenuItem(Root + "Open Captures Folder", false, 20)]
         static void OpenCapturesFolder()
