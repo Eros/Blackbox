@@ -31,7 +31,7 @@ namespace Nerdova.Blackbox
         // Authored components whose runtime state is only their enabled flag; listing them would bury real gaps in the report.
         public static bool IsStateless(Component component) =>
             component is MeshFilter or Renderer or Collider or Collider2D or Light or Camera or AudioListener
-            || component.GetType().Namespace?.StartsWith("UnityEngine.Rendering", StringComparison.Ordinal) == true;
+            || component.GetType().Namespace is { } name && (name.StartsWith("UnityEngine.Rendering", StringComparison.Ordinal) || name == "Unity.Scenes");
 
         public static byte EnabledState(Component component) => component switch
         {

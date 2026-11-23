@@ -1,0 +1,33 @@
+{
+    "name": "Nerdova.Blackbox.Entities.Tests",
+    "rootNamespace": "Nerdova.Blackbox.Entities.Tests",
+    "references": [
+        "Nerdova.Blackbox",
+        "Nerdova.Blackbox.Entities",
+        "Unity.Entities",
+        "Unity.Collections",
+        "Unity.Mathematics",
+        "UnityEngine.TestRunner",
+        "UnityEditor.TestRunner"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": true,
+    "precompiledReferences": [
+        "nunit.framework.dll"
+    ],
+    "autoReferenced": false,
+    "defineConstraints": [
+        "UNITY_INCLUDE_TESTS",
+        "BLACKBOX_ENTITIES"
+    ],
+    "versionDefines": [
+        {
+            "name": "com.unity.entities",
+            "expression": "1.0.0",
+            "define": "BLACKBOX_ENTITIES"
+        }
+    ],
+    "noEngineReferences": false
+}

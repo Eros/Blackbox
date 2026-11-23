@@ -40,13 +40,15 @@ namespace Nerdova.Blackbox
         public static bool Apply(Snapshot snapshot, CoverageReport report, bool allowDeferredFinish)
         {
             using var reader = snapshot.OpenReader();
-            var scope = new RestoreScope(SnapshotFormat.ReadHeader(reader) == Blackbox.SessionId);
+            var (session, version) = SnapshotFormat.ReadHeader(reader);
+            var scope = new RestoreScope(session == Blackbox.SessionId);
             var fields = new FieldReader(reader, report, scope);
             var scenes = ReadScenes(reader);
             var filteredKeys = ReadKeys(reader);
             var time = TimeState.Read(reader, fields);
             var spawnSequence = reader.ReadUInt32();
             var systems = ReadSystems(reader);
+            var sections = version >= SnapshotFormat.FirstVersionWithSections ? ReadSystems(reader) : new List<(string Key, long Start)>();
             var roots = ReadRoots(reader, scope);
             fields.ReadPoolIndex();
 
@@ -55,6 +57,7 @@ namespace Nerdova.Blackbox
             Reparent(roots, scope, report);
             DestroyExtras(roots, filteredKeys, scenes, scope);
             woke |= ApplyActiveState(roots, scope, report);
+            RestoreSections(sections, reader, fields, scope.SameSession, report);
 
             var components = roots.SelectMany(root => root.Nodes).SelectMany(node => node.Components).Where(component => component.Target != null).ToList();
             ApplyComponents(components, reader, fields, report);
@@ -326,6 +329,28 @@ namespace Nerdova.Blackbox
                     RestoreCustom(system, start, reader, key, report);
                 else
                     report.Add(key, "system is not registered with Blackbox.Register; skipped");
+            }
+        }
+
+        static void RestoreSections(List<(string Key, long Start)> sections, SnapshotReader reader, FieldReader fields, bool sameSession, CoverageReport report)
+        {
+            foreach (var (key, start) in sections)
+            {
+                if (!Blackbox.Sections.TryGetValue(key, out var section))
+                {
+                    report.Add(key, "captured by a Blackbox module that is not installed; skipped");
+                    continue;
+                }
+
+                reader.Position = start;
+                try
+                {
+                    section.Restore(reader, fields, sameSession, report);
+                }
+                catch (Exception exception)
+                {
+                    report.Add(key, $"restore failed: {exception.Message}");
+                }
             }
         }
 

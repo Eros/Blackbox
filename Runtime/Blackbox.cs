@@ -29,6 +29,9 @@ namespace Nerdova.Blackbox
 
         internal static IReadOnlyDictionary<string, ISnapshotable> Systems => RegisteredSystems;
 
+        // Module sections live for the whole domain, unlike user systems, which re-register every play session.
+        internal static Dictionary<string, ICaptureSection> Sections { get; } = new();
+
         /// <summary>Captures the current state without saving it to disk.</summary>
         public static Snapshot Capture(string name)
         {

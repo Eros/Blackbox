@@ -1,0 +1,27 @@
+{
+    "name": "Nerdova.Blackbox.Entities",
+    "rootNamespace": "Nerdova.Blackbox.Entities",
+    "references": [
+        "Nerdova.Blackbox",
+        "Unity.Entities",
+        "Unity.Entities.Hybrid",
+        "Unity.Collections"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": true,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [
+        "BLACKBOX_ENTITIES"
+    ],
+    "versionDefines": [
+        {
+            "name": "com.unity.entities",
+            "expression": "1.0.0",
+            "define": "BLACKBOX_ENTITIES"
+        }
+    ],
+    "noEngineReferences": false
+}

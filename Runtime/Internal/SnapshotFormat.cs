@@ -4,12 +4,13 @@ using UnityEngine;
 
 namespace Nerdova.Blackbox
 {
-    // Layout: header, scenes, filtered-out keys, time, spawn sequence, registered systems, roots, object pool,
-    // coverage report, then the coverage report's offset as the last eight bytes.
+    // Layout: header, scenes, filtered-out keys, time, spawn sequence, registered systems, module sections (version 2+),
+    // roots, object pool, coverage report, then the coverage report's offset as the last eight bytes.
     // Every component payload and field value is length-prefixed, so readers skip what they no longer understand.
     internal static class SnapshotFormat
     {
-        public const int Version = 1;
+        public const int Version = 2;
+        public const int FirstVersionWithSections = 2;
         public const string DontDestroyOnLoadScene = "DontDestroyOnLoad";
 
         const int Magic = 0x584F4242;
@@ -25,8 +26,8 @@ namespace Nerdova.Blackbox
             writer.Write(DateTime.UtcNow.ToBinary());
         }
 
-        // Returns the play session the capture was taken in. Older format versions get migrated here as they appear.
-        public static string ReadHeader(SnapshotReader reader)
+        // Returns the play session the capture was taken in and its format version, which later reads branch on.
+        public static (string Session, int Version) ReadHeader(SnapshotReader reader)
         {
             if (reader.ReadInt32() != Magic)
                 throw new InvalidDataException("Not a Blackbox capture.");
@@ -40,7 +41,7 @@ namespace Nerdova.Blackbox
             var session = reader.ReadString();
             reader.ReadString();
             reader.ReadInt64();
-            return session;
+            return (session, version);
         }
 
         public static void WriteFooter(SnapshotWriter writer, CoverageReport report)

@@ -35,6 +35,7 @@ namespace Nerdova.Blackbox
         Struct,
         UnityObject,
         Managed,
+        Custom,
     }
 
     internal enum ManagedKind : byte
@@ -89,6 +90,8 @@ namespace Nerdova.Blackbox
 
         static ValueKind Classify(Type type)
         {
+            if (ValueHandler.TryGet(type, out _))
+                return ValueKind.Custom;
             if (type.IsPointer || type == typeof(IntPtr) || type == typeof(UIntPtr)
                 || typeof(Delegate).IsAssignableFrom(type) || typeof(UnityEventBase).IsAssignableFrom(type))
                 return ValueKind.Skip;

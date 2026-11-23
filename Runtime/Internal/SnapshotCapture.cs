@@ -39,6 +39,7 @@ namespace Nerdova.Blackbox
                 TimeState.Write(writer, fields);
                 writer.Write(SnapshotId.SpawnSequence);
                 WriteSystems(writer, report);
+                WriteSections(writer, fields, filter, report);
 
                 writer.Write(roots.Count);
                 foreach (var root in roots)
@@ -99,6 +100,27 @@ namespace Nerdova.Blackbox
             {
                 writer.Write(key);
                 WriteCustom(writer, system, key, report);
+            }
+        }
+
+        static void WriteSections(SnapshotWriter writer, FieldWriter fields, CaptureFilter filter, CoverageReport report)
+        {
+            writer.Write(Blackbox.Sections.Count);
+            foreach (var (key, section) in Blackbox.Sections)
+            {
+                writer.Write(key);
+                var start = writer.BeginBlock();
+                try
+                {
+                    section.Capture(writer, fields, filter, report);
+                }
+                catch (Exception exception)
+                {
+                    writer.Rewind(start);
+                    report.Add(key, $"capture failed: {exception.Message}");
+                }
+
+                writer.EndBlock(start);
             }
         }
 

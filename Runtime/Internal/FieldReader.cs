@@ -135,6 +135,11 @@ namespace Nerdova.Blackbox
                 case ValueKind.Struct: return ReadStruct(type, current);
                 case ValueKind.UnityObject: return ReadObject(type, subject);
                 case ValueKind.Managed: return ReadManaged(current, subject);
+                case ValueKind.Custom:
+                {
+                    ValueHandler.TryGet(type, out var handler);
+                    return handler.Read(_reader);
+                }
                 case ValueKind.Enum:
                 {
                     var underlying = Enum.GetUnderlyingType(type);

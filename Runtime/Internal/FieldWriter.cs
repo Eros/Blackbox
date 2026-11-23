@@ -112,6 +112,12 @@ namespace Nerdova.Blackbox
                 case ValueKind.Struct: WriteMembers(value, type); break;
                 case ValueKind.UnityObject: WriteObject(value as Object, subject); break;
                 case ValueKind.Managed: WriteManaged(value, subject); break;
+                case ValueKind.Custom:
+                {
+                    ValueHandler.TryGet(type, out var handler);
+                    handler.Write(_writer, value);
+                    break;
+                }
                 case ValueKind.String:
                 {
                     _writer.Write(value != null);
