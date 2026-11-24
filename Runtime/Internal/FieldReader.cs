@@ -33,7 +33,7 @@ namespace Nerdova.Blackbox
             var count = _reader.ReadInt32();
             for (var i = 0; i < count; i++)
             {
-                var typeName = _reader.ReadString();
+                var typeName = _reader.ReadName();
                 _pool.Add(new PoolEntry(typeName, TypeNames.Resolve(typeName), _reader.SkipBlock()));
             }
         }
@@ -44,7 +44,7 @@ namespace Nerdova.Blackbox
             var count = _reader.ReadInt32();
             for (var i = 0; i < count; i++)
             {
-                var name = _reader.ReadString();
+                var name = _reader.ReadName();
                 var typeHash = _reader.ReadInt32();
                 var length = _reader.ReadInt32();
                 var end = _reader.Position + length;
@@ -168,8 +168,8 @@ namespace Nerdova.Blackbox
                 case RefKind.Scene:
                 {
                     var key = _reader.ReadHash128();
-                    var path = _reader.ReadString();
-                    var typeName = _reader.ReadString();
+                    var path = _reader.ReadName();
+                    var typeName = _reader.ReadName();
                     var occurrence = typeName.Length > 0 ? _reader.ReadInt32() : 0;
                     result = _scope.Find(key, path, typeName, occurrence);
                     if (result == null)

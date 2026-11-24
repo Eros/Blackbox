@@ -12,13 +12,15 @@ namespace Nerdova.Blackbox
         private const float DriftTolerance = 0.001f;
 
         private static readonly Dictionary<Hash128, SnapshotId> LiveByKey = new();
-        private static readonly WaitForEndOfFrame EndOfFrame = new();
 
         private static Snapshot _live;
         private static Recording _recording;
         private static KeyframeRecord _shownKeyframe;
         private static Coroutine _resimulation;
         private static int _resimulatedFrame = -1;
+        private static int _target;
+        private static int _startedOnFrame;
+        private static bool _pauseAtEnd;
 
         public static bool Active { get; private set; }
 
@@ -115,41 +117,55 @@ namespace Nerdova.Blackbox
             Recorder.Suspended = false;
         }
 
+        // Frames advance in OnEndOfFrame; this only waits, so callers can yield until the target frame has run.
         private static IEnumerator ResimulateRoutine(int target, bool pauseAtEnd)
         {
-            Resimulating = true;
             var recording = Recording;
             var current = _resimulatedFrame >= 0 && _resimulatedFrame < target ? _resimulatedFrame : RestoreKeyframe(recording, target);
             if (current < 0 || current >= target)
             {
-                Resimulating = false;
                 _resimulation = null;
                 yield break;
             }
 
-            Time.captureDeltaTime = recording.Frame(current + 1).UnscaledDeltaTime;
-            Blackbox.ReplayingFrame = current + 1;
-            PlayTraces(current + 1, target);
-            yield return null;
-            for (var frame = current + 1; frame <= target; frame++)
+            _target = target;
+            _pauseAtEnd = pauseAtEnd;
+            _startedOnFrame = Time.frameCount;
+            Resimulating = true;
+            PrepareFrame(recording, current + 1);
+            while (Resimulating)
+                yield return null;
+            _resimulation = null;
+        }
+
+        // Runs from the recorder's PostLateUpdate system every frame, which happens with or without rendering, unlike
+        // WaitForEndOfFrame (never reached in batch mode). The frame that started the re-simulation is skipped.
+        internal static void OnEndOfFrame()
+        {
+            if (!Resimulating || Time.frameCount <= _startedOnFrame)
+                return;
+
+            var frame = Blackbox.ReplayingFrame;
+            Frame = _resimulatedFrame = frame;
+            MeasureDrift(Recording, frame);
+            if (frame < _target)
             {
-                yield return EndOfFrame;
-                Frame = _resimulatedFrame = frame;
-                MeasureDrift(recording, frame);
-                if (frame < target)
-                {
-                    Time.captureDeltaTime = recording.Frame(frame + 1).UnscaledDeltaTime;
-                    Blackbox.ReplayingFrame = frame + 1;
-                    PlayTraces(frame + 1, target);
-                }
+                PrepareFrame(Recording, frame + 1);
+                return;
             }
 
             Time.captureDeltaTime = 0f;
             Blackbox.ReplayingFrame = -1;
             Resimulating = false;
-            _resimulation = null;
-            if (pauseAtEnd)
+            if (_pauseAtEnd)
                 Debug.Break();
+        }
+
+        private static void PrepareFrame(Recording recording, int frame)
+        {
+            Time.captureDeltaTime = recording.Frame(frame).UnscaledDeltaTime;
+            Blackbox.ReplayingFrame = frame;
+            PlayTraces(frame, _target);
         }
 
         private static int RestoreKeyframe(Recording recording, int target)

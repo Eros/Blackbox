@@ -25,8 +25,7 @@ namespace Nerdova.Blackbox
         {
             var data = File.ReadAllBytes(path);
             using var reader = new SnapshotReader(new MemoryStream(data, false));
-            SnapshotFormat.ReadHeader(reader);
-            return new Snapshot(Path.GetFileNameWithoutExtension(path), data, SnapshotFormat.ReadFooter(reader));
+            return new Snapshot(Path.GetFileNameWithoutExtension(path), data, SnapshotFormat.Prepare(reader));
         }
 
         public void Save(string path)
@@ -37,6 +36,11 @@ namespace Nerdova.Blackbox
             File.WriteAllBytes(path, Data);
         }
 
-        internal SnapshotReader OpenReader() => new(new MemoryStream(Data, false));
+        internal SnapshotReader OpenReader()
+        {
+            var reader = new SnapshotReader(new MemoryStream(Data, false));
+            SnapshotFormat.Prepare(reader);
+            return reader;
+        }
     }
 }

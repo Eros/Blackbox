@@ -1,4 +1,7 @@
+using System;
+using System.Collections.Generic;
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Text;
 using UnityEngine;
 
@@ -6,8 +9,32 @@ namespace Nerdova.Blackbox
 {
     public sealed class SnapshotWriter : BinaryWriter
     {
+        private readonly Dictionary<string, int> _nameIndices = new();
+        private readonly List<string> _names = new();
+
         internal SnapshotWriter(Stream output) : base(output, Encoding.UTF8, true)
         {
+        }
+
+        // Identifiers (type names, field names, paths) repeat on every object, so each is written once into a table
+        // at the end of the capture and referenced by index.
+        internal void WriteName(string name)
+        {
+            if (!_nameIndices.TryGetValue(name, out var index))
+            {
+                index = _names.Count;
+                _names.Add(name);
+                _nameIndices.Add(name, index);
+            }
+
+            Write7BitEncodedInt(index);
+        }
+
+        internal void WriteNameTable()
+        {
+            Write7BitEncodedInt(_names.Count);
+            foreach (var name in _names)
+                Write(name);
         }
 
         public void Write(Vector2 value)
@@ -47,7 +74,12 @@ namespace Nerdova.Blackbox
             Write(value.a);
         }
 
-        public void Write(Hash128 value) => Write(value.ToString());
+        public void Write(Hash128 value)
+        {
+            Span<byte> bytes = stackalloc byte[16];
+            MemoryMarshal.Write(bytes, ref value);
+            Write(bytes);
+        }
 
         internal long BeginBlock()
         {

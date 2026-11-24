@@ -115,7 +115,8 @@ namespace Nerdova.Blackbox
     internal sealed class Recording
     {
         private const int Magic = 0x43524242;
-        private const int Version = 1;
+        // Version 2 writes track keys as 16 raw bytes; version 1 wrote them as hex text.
+        private const int Version = 2;
 
         public List<FrameRecord> Frames { get; } = new();
 
@@ -259,6 +260,7 @@ namespace Nerdova.Blackbox
             var version = reader.ReadInt32();
             if (version > Version)
                 throw new InvalidDataException($"This recording uses format {version}; this version of Blackbox reads up to {Version}.");
+            reader.BinaryHashes = version >= 2;
 
             var recording = new Recording();
             var keyframeCount = reader.ReadInt32();

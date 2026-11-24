@@ -19,7 +19,7 @@ namespace Nerdova.Blackbox
             if (UnityEditor.AssetDatabase.TryGetGUIDAndLocalFileIdentifier(obj, out var guid, out long localId))
             {
                 writer.Write((byte)RefKind.Asset);
-                writer.Write(guid);
+                writer.WriteName(guid);
                 writer.Write(localId);
                 return;
             }
@@ -31,7 +31,7 @@ namespace Nerdova.Blackbox
         public static void WriteGuid(SnapshotWriter writer, string guid)
         {
             writer.Write((byte)RefKind.Asset);
-            writer.Write(guid);
+            writer.WriteName(guid);
             writer.Write(0L);
         }
 
@@ -41,7 +41,7 @@ namespace Nerdova.Blackbox
             {
                 case RefKind.Asset:
                 {
-                    var guid = reader.ReadString();
+                    var guid = reader.ReadName();
                     var localId = reader.ReadInt64();
                     result = Load(guid, localId);
                     return result != null;

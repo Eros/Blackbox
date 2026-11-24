@@ -11,10 +11,18 @@ namespace Nerdova.Blackbox.InputSystem.Tests
     {
         private Keyboard _keyboard;
         private GameObject _mover;
+        private InputSettings.BackgroundBehavior _backgroundBehavior;
+        private InputSettings.EditorInputBehaviorInPlayMode _editorBehavior;
 
         [SetUp]
         public void SetUp()
         {
+            // Batch mode and an unfocused editor never have focus, which by default disables keyboards.
+            var settings = UnityEngine.InputSystem.InputSystem.settings;
+            _backgroundBehavior = settings.backgroundBehavior;
+            _editorBehavior = settings.editorInputBehaviorInPlayMode;
+            settings.backgroundBehavior = InputSettings.BackgroundBehavior.IgnoreFocus;
+            settings.editorInputBehaviorInPlayMode = InputSettings.EditorInputBehaviorInPlayMode.AllDeviceInputAlwaysGoesToGameView;
             _keyboard = UnityEngine.InputSystem.InputSystem.AddDevice<Keyboard>("Blackbox Test Keyboard");
             KeyMover.Keyboard = _keyboard;
             Recorder.Clear();
@@ -31,6 +39,8 @@ namespace Nerdova.Blackbox.InputSystem.Tests
             Recorder.Clear();
             Object.Destroy(_mover);
             UnityEngine.InputSystem.InputSystem.RemoveDevice(_keyboard);
+            UnityEngine.InputSystem.InputSystem.settings.backgroundBehavior = _backgroundBehavior;
+            UnityEngine.InputSystem.InputSystem.settings.editorInputBehaviorInPlayMode = _editorBehavior;
         }
 
         [UnityTest]

@@ -5,12 +5,15 @@ using UnityEngine;
 namespace Nerdova.Blackbox
 {
     // Layout: header, scenes, filtered-out keys, time, spawn sequence, registered systems, module sections (version 2+),
-    // roots, object pool, coverage report, then the coverage report's offset as the last eight bytes.
+    // roots, object pool, name table (version 3+), coverage report, then the offsets of the name table and the coverage
+    // report as the last eight bytes each (version 2 has only the coverage offset).
     // Every component payload and field value is length-prefixed, so readers skip what they no longer understand.
+    // Version 3 writes keys as 16 raw bytes and identifiers as indices into the name table.
     internal static class SnapshotFormat
     {
-        public const int Version = 2;
+        public const int Version = 3;
         public const int FirstVersionWithSections = 2;
+        private const int FirstVersionWithNameTable = 3;
         public const string DontDestroyOnLoadScene = "DontDestroyOnLoad";
 
         const int Magic = 0x584F4242;
@@ -46,16 +49,40 @@ namespace Nerdova.Blackbox
 
         public static void WriteFooter(SnapshotWriter writer, CoverageReport report)
         {
-            var position = writer.BaseStream.Position;
+            var names = writer.BaseStream.Position;
+            writer.WriteNameTable();
+            var coverage = writer.BaseStream.Position;
             report.Write(writer);
-            writer.Write(position);
+            writer.Write(names);
+            writer.Write(coverage);
         }
 
-        public static CoverageReport ReadFooter(SnapshotReader reader)
+        // Reads what the rest of the file depends on (key encoding, name table) and the coverage report, then rewinds.
+        public static CoverageReport Prepare(SnapshotReader reader)
         {
-            reader.Position = reader.BaseStream.Length - sizeof(long);
-            reader.Position = reader.ReadInt64();
-            return CoverageReport.Read(reader);
+            reader.Position = 0;
+            var (_, version) = ReadHeader(reader);
+            reader.BinaryHashes = version >= FirstVersionWithNameTable;
+            CoverageReport coverage;
+            if (version >= FirstVersionWithNameTable)
+            {
+                reader.Position = reader.BaseStream.Length - 2 * sizeof(long);
+                var names = reader.ReadInt64();
+                var coverageStart = reader.ReadInt64();
+                reader.Position = names;
+                reader.ReadNameTable();
+                reader.Position = coverageStart;
+                coverage = CoverageReport.Read(reader);
+            }
+            else
+            {
+                reader.Position = reader.BaseStream.Length - sizeof(long);
+                reader.Position = reader.ReadInt64();
+                coverage = CoverageReport.Read(reader);
+            }
+
+            reader.Position = 0;
+            return coverage;
         }
     }
 }

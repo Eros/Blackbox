@@ -117,6 +117,7 @@ namespace Nerdova.Blackbox
 
         private static void RecordFrame()
         {
+            Timeline.OnEndOfFrame();
             if (!Enabled || Suspended || !Application.isPlaying)
                 return;
 

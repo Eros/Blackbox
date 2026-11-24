@@ -41,7 +41,7 @@ namespace Nerdova.Blackbox
             _writer.Write(members.Length);
             foreach (var member in members)
             {
-                _writer.Write(member.Name);
+                _writer.WriteName(member.Name);
                 _writer.Write(member.TypeHash);
                 var start = _writer.BeginBlock();
                 try
@@ -66,7 +66,7 @@ namespace Nerdova.Blackbox
             {
                 var value = _pool[i];
                 var type = value.GetType();
-                _writer.Write(TypeNames.Of(type));
+                _writer.WriteName(TypeNames.Of(type));
                 var start = _writer.BeginBlock();
                 try
                 {
@@ -174,15 +174,15 @@ namespace Nerdova.Blackbox
 
             _writer.Write((byte)RefKind.Scene);
             _writer.Write(owner.Key);
-            _writer.Write(HierarchyPath.From(owner.transform, gameObject.transform));
+            _writer.WriteName(HierarchyPath.From(owner.transform, gameObject.transform));
             if (obj is Component target)
             {
-                _writer.Write(TypeNames.Of(target.GetType()));
+                _writer.WriteName(TypeNames.Of(target.GetType()));
                 _writer.Write(ComponentLookup.Occurrence(target));
             }
             else
             {
-                _writer.Write(string.Empty);
+                _writer.WriteName(string.Empty);
             }
         }
 

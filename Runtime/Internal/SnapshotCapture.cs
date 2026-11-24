@@ -28,8 +28,8 @@ namespace Nerdova.Blackbox
                 writer.Write(scenes.Count);
                 foreach (var scene in scenes)
                 {
-                    writer.Write(scene.name);
-                    writer.Write(scene.path);
+                    writer.WriteName(scene.name);
+                    writer.WriteName(scene.path);
                 }
 
                 writer.Write(filteredKeys.Count);
@@ -128,11 +128,11 @@ namespace Nerdova.Blackbox
         {
             var gameObject = id.gameObject;
             writer.Write(id.Key);
-            writer.Write(gameObject.name);
+            writer.WriteName(gameObject.name);
             writer.Write(id.IsEmbedded);
             WritePrefab(writer, id);
-            writer.Write(gameObject.scene.name);
-            writer.Write(gameObject.scene.path);
+            writer.WriteName(gameObject.scene.name);
+            writer.WriteName(gameObject.scene.path);
             WriteParent(writer, id, report);
 
             Nodes.Clear();
@@ -141,7 +141,7 @@ namespace Nerdova.Blackbox
             writer.Write(Nodes.Count);
             for (var i = 0; i < Nodes.Count; i++)
             {
-                writer.Write(Paths[i]);
+                writer.WriteName(Paths[i]);
                 writer.Write(Nodes[i].gameObject.activeSelf);
                 WriteComponents(writer, fields, filter, Nodes[i].gameObject, report);
             }
@@ -168,7 +168,7 @@ namespace Nerdova.Blackbox
             if (owner == null)
                 return;
             writer.Write(owner.Key);
-            writer.Write(HierarchyPath.From(owner.transform, parent));
+            writer.WriteName(HierarchyPath.From(owner.transform, parent));
         }
 
         static void WriteComponents(SnapshotWriter writer, FieldWriter fields, CaptureFilter filter, GameObject gameObject, CoverageReport report)
@@ -180,7 +180,7 @@ namespace Nerdova.Blackbox
             {
                 var type = component.GetType();
                 var kind = Serializers.KindOf(component);
-                writer.Write(TypeNames.Of(type));
+                writer.WriteName(TypeNames.Of(type));
                 writer.Write(ComponentLookup.Occurrence(component));
                 writer.Write(Serializers.EnabledState(component));
                 writer.Write((byte)kind);

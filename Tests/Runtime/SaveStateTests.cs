@@ -100,8 +100,10 @@ namespace Nerdova.Blackbox.Tests
             var restoredX = first.transform.position.x;
             var restoredTicks = first.Ticks;
             var restoredHeight = crate.transform.position.y;
+            // Batch mode runs frames far shorter than a physics step, so wait for physics steps rather than frames.
             for (var i = 0; i < 10; i++)
-                yield return null;
+                yield return new WaitForFixedUpdate();
+            yield return null;
 
             Assert.Greater(first.transform.position.x, restoredX, "play resumes");
             Assert.Greater(first.Ticks, restoredTicks);

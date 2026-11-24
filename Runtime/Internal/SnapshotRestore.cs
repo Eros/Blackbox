@@ -26,8 +26,8 @@ namespace Nerdova.Blackbox
             var count = reader.ReadInt32();
             for (var i = 0; i < count; i++)
             {
-                reader.ReadString();
-                var path = reader.ReadString();
+                reader.ReadName();
+                var path = reader.ReadName();
                 if (path.Length > 0 && !SceneManager.GetSceneByPath(path).isLoaded)
                     missing.Add(path);
             }
@@ -77,8 +77,8 @@ namespace Nerdova.Blackbox
             var count = reader.ReadInt32();
             for (var i = 0; i < count; i++)
             {
-                scenes.Add(reader.ReadString());
-                reader.ReadString();
+                scenes.Add(reader.ReadName());
+                reader.ReadName();
             }
 
             return scenes;
@@ -111,7 +111,7 @@ namespace Nerdova.Blackbox
                 var root = new RootRecord
                 {
                     Key = reader.ReadHash128(),
-                    Name = reader.ReadString(),
+                    Name = reader.ReadName(),
                     Embedded = reader.ReadBoolean(),
                 };
 
@@ -119,13 +119,13 @@ namespace Nerdova.Blackbox
                 if (AssetRefs.TryRead(prefabKind, reader, scope.SameSession, out var prefab))
                     root.Prefab = prefab;
 
-                root.SceneName = reader.ReadString();
-                root.ScenePath = reader.ReadString();
+                root.SceneName = reader.ReadName();
+                root.ScenePath = reader.ReadName();
                 if (reader.ReadBoolean())
                 {
                     root.HasParent = true;
                     root.ParentKey = reader.ReadHash128();
-                    root.ParentPath = reader.ReadString();
+                    root.ParentPath = reader.ReadName();
                 }
 
                 var nodeCount = reader.ReadInt32();
@@ -139,13 +139,13 @@ namespace Nerdova.Blackbox
 
         static NodeRecord ReadNode(SnapshotReader reader)
         {
-            var node = new NodeRecord { Path = reader.ReadString(), Active = reader.ReadBoolean() };
+            var node = new NodeRecord { Path = reader.ReadName(), Active = reader.ReadBoolean() };
             var count = reader.ReadInt32();
             for (var i = 0; i < count; i++)
             {
                 var component = new ComponentRecord
                 {
-                    TypeName = reader.ReadString(),
+                    TypeName = reader.ReadName(),
                     Occurrence = reader.ReadInt32(),
                     Enabled = reader.ReadByte(),
                     Kind = (SerializerKind)reader.ReadByte(),
