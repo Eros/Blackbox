@@ -23,11 +23,11 @@ namespace Nerdova.Blackbox
 
         internal bool Excludes(Scene scene) => ExcludedScenes.Contains(scene.name);
 
-        internal bool Excludes(GameObject root) => ExcludedObjects.Exists(name => root.name.StartsWith(name, StringComparison.Ordinal));
+        internal bool Excludes(GameObject root) => ExcludedObjects.Count > 0 && ExcludedObjects.Exists(name => root.name.StartsWith(name, StringComparison.Ordinal));
 
         internal bool Excludes(Type componentType) =>
-            ExcludedComponentTypes.Contains(componentType.FullName)
-            || componentType.Namespace != null && ExcludedNamespaces.Exists(name => componentType.Namespace.StartsWith(name, StringComparison.Ordinal));
+            ExcludedComponentTypes.Count > 0 && ExcludedComponentTypes.Contains(componentType.FullName)
+            || ExcludedNamespaces.Count > 0 && componentType.Namespace != null && ExcludedNamespaces.Exists(name => componentType.Namespace.StartsWith(name, StringComparison.Ordinal));
 
         internal bool ExcludesField(string subject) => ExcludedFields.Contains(subject);
     }

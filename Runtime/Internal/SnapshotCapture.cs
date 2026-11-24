@@ -12,10 +12,13 @@ namespace Nerdova.Blackbox
         static readonly List<Component> Components = new();
         static readonly List<Transform> Nodes = new();
         static readonly List<string> Paths = new();
+        private static readonly Dictionary<Type, bool> NoSnapshotTypes = new();
+        private static readonly Dictionary<Scene, (string Name, string Path)> SceneNames = new();
 
         public static Snapshot Capture(string name, CaptureFilter filter, out int objectCount)
         {
             var report = new CoverageReport();
+            SceneNames.Clear();
             var (roots, filteredKeys) = CollectRoots(filter, report);
             var scenes = CollectScenes(filter, report);
 
@@ -131,8 +134,9 @@ namespace Nerdova.Blackbox
             writer.WriteName(gameObject.name);
             writer.Write(id.IsEmbedded);
             WritePrefab(writer, id);
-            writer.WriteName(gameObject.scene.name);
-            writer.WriteName(gameObject.scene.path);
+            var scene = NamesOf(gameObject.scene);
+            writer.WriteName(scene.Name);
+            writer.WriteName(scene.Path);
             WriteParent(writer, id, report);
 
             Nodes.Clear();
@@ -176,12 +180,13 @@ namespace Nerdova.Blackbox
             gameObject.GetComponents(Components);
             Components.RemoveAll(component => component == null || component is SnapshotId || IsExcluded(component.GetType(), filter));
             writer.Write(Components.Count);
-            foreach (var component in Components)
+            for (var i = 0; i < Components.Count; i++)
             {
+                var component = Components[i];
                 var type = component.GetType();
                 var kind = Serializers.KindOf(component);
                 writer.WriteName(TypeNames.Of(type));
-                writer.Write(ComponentLookup.Occurrence(component));
+                writer.Write(Occurrence(i, type));
                 writer.Write(Serializers.EnabledState(component));
                 writer.Write((byte)kind);
                 writer.Write(Serializers.Version);
@@ -225,6 +230,29 @@ namespace Nerdova.Blackbox
             writer.EndBlock(start);
         }
 
-        static bool IsExcluded(Type type, CaptureFilter filter) => type.IsDefined(typeof(NoSnapshotAttribute), true) || filter.Excludes(type);
+        private static (string Name, string Path) NamesOf(Scene scene)
+        {
+            if (!SceneNames.TryGetValue(scene, out var names))
+                SceneNames[scene] = names = (scene.name, scene.path);
+            return names;
+        }
+
+        // Matches ComponentLookup.Occurrence: everything filtered out of Components is a different type, so earlier
+        // components of the same type are all still in the list.
+        private static int Occurrence(int index, Type type)
+        {
+            var occurrence = 0;
+            for (var i = 0; i < index; i++)
+                if (Components[i].GetType() == type)
+                    occurrence++;
+            return occurrence;
+        }
+
+        static bool IsExcluded(Type type, CaptureFilter filter)
+        {
+            if (!NoSnapshotTypes.TryGetValue(type, out var excluded))
+                NoSnapshotTypes[type] = excluded = type.IsDefined(typeof(NoSnapshotAttribute), true);
+            return excluded || filter.Excludes(type);
+        }
     }
 }
