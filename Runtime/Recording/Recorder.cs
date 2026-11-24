@@ -8,13 +8,15 @@ using UnityEngine.SceneManagement;
 namespace Nerdova.Blackbox
 {
     /// <summary>
-    /// Keeps a rolling buffer of recent play: a keyframe every <see cref="KeyframeInterval"/> frames, and every frame the
+    /// Keeps a rolling buffer of recent play: a keyframe every <see cref="KeyframeSeconds"/> of unscaled time, and every frame the
     /// time trace, the pose of each active SnapshotId and the logs and marks raised in it.
     /// </summary>
     public static class Recorder
     {
         private static readonly Dictionary<SnapshotId, int> TrackIndices = new();
         private static int _framesSinceKeyframe;
+        private static double _lastKeyframeTime;
+        private static bool _keyframeDue;
         private static double _averageTicks;
 
         /// <summary>Records while true. The editor turns it on when entering Play Mode, unless switched off in the Timeline window.</summary>
@@ -23,8 +25,14 @@ namespace Nerdova.Blackbox
         /// <summary>How much play the buffer keeps, in seconds.</summary>
         public static float BufferSeconds { get; set; } = 30f;
 
-        /// <summary>Frames between keyframes. Shorter intervals make seeking and re-simulation faster and use more memory.</summary>
-        public static int KeyframeInterval { get; set; } = 30;
+        /// <summary>
+        /// Unscaled seconds between keyframes, so the keyframe rate does not grow with the frame rate. Shorter intervals make
+        /// seeking and re-simulation faster and use more memory.
+        /// </summary>
+        public static float KeyframeSeconds { get; set; } = 0.5f;
+
+        /// <summary>When above zero, also takes a keyframe after this many frames, whichever comes first.</summary>
+        public static int KeyframeInterval { get; set; }
 
         /// <summary>Time the recorder took on the last frame, in milliseconds.</summary>
         public static double LastCostMs { get; private set; }
@@ -111,7 +119,7 @@ namespace Nerdova.Blackbox
                 trace.TruncateAfter(frame);
             TrackIndices.Clear();
             NextFrame = frame + 1;
-            _framesSinceKeyframe = KeyframeInterval;
+            _keyframeDue = true;
             Suspended = false;
         }
 
@@ -137,7 +145,8 @@ namespace Nerdova.Blackbox
             foreach (var trace in Traces)
                 trace.RecordFrame(frame);
 
-            if (++_framesSinceKeyframe >= KeyframeInterval || recording.Keyframes.Count == 0)
+            _framesSinceKeyframe++;
+            if (IsKeyframeDue(recording))
                 CaptureKeyframe(recording, frame);
 
             var ticks = Stopwatch.GetTimestamp() - start;
@@ -157,6 +166,8 @@ namespace Nerdova.Blackbox
             foreach (var trace in Traces)
                 trace.RecordKeyframe(frame);
             _framesSinceKeyframe = 0;
+            _lastKeyframeTime = Time.unscaledTimeAsDouble;
+            _keyframeDue = false;
 
             var cutoff = Time.unscaledTimeAsDouble - BufferSeconds;
             var oldest = recording.FirstFrame;
@@ -167,6 +178,11 @@ namespace Nerdova.Blackbox
                 trace.Trim(recording.FirstFrame);
             ForgetDestroyedTracks();
         }
+
+        private static bool IsKeyframeDue(Recording recording) =>
+            _keyframeDue || recording.Keyframes.Count == 0
+            || Time.unscaledTimeAsDouble - _lastKeyframeTime >= KeyframeSeconds
+            || KeyframeInterval > 0 && _framesSinceKeyframe >= KeyframeInterval;
 
         // shortcut: Tracks keeps one entry per object seen since the buffer was cleared; trim it with the frames if
         // games that spawn thousands of short-lived objects show the growth.

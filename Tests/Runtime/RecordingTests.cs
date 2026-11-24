@@ -18,6 +18,7 @@ namespace Nerdova.Blackbox.Tests
             Countdown.FiredOnFrames.Clear();
             Recorder.Clear();
             Recorder.KeyframeInterval = 10;
+            Recorder.KeyframeSeconds = float.MaxValue;
             Recorder.Enabled = true;
         }
 
@@ -26,7 +27,8 @@ namespace Nerdova.Blackbox.Tests
         {
             Timeline.Exit();
             Recorder.Enabled = false;
-            Recorder.KeyframeInterval = 30;
+            Recorder.KeyframeInterval = 0;
+            Recorder.KeyframeSeconds = 0.5f;
             Recorder.Clear();
             Object.Destroy(_bug);
             if (_file != null)

@@ -27,6 +27,7 @@ namespace Nerdova.Blackbox.InputSystem.Tests
             KeyMover.Keyboard = _keyboard;
             Recorder.Clear();
             Recorder.KeyframeInterval = 10;
+            Recorder.KeyframeSeconds = float.MaxValue;
             Recorder.Enabled = true;
         }
 
@@ -35,7 +36,8 @@ namespace Nerdova.Blackbox.InputSystem.Tests
         {
             Timeline.Exit();
             Recorder.Enabled = false;
-            Recorder.KeyframeInterval = 30;
+            Recorder.KeyframeInterval = 0;
+            Recorder.KeyframeSeconds = 0.5f;
             Recorder.Clear();
             Object.Destroy(_mover);
             UnityEngine.InputSystem.InputSystem.RemoveDevice(_keyboard);
