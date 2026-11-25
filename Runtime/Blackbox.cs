@@ -25,6 +25,12 @@ namespace Nerdova.Blackbox
             ? Path.Combine(Path.GetDirectoryName(Application.dataPath) ?? string.Empty, "Captures")
             : Path.Combine(Application.persistentDataPath, "Blackbox");
 
+        /// <summary>
+        /// How save states and recordings saved without a name are named. Tokens in braces are replaced when the file is
+        /// saved: {date}, {time}, {projectName}, {scene}, {version}, and any added with <see cref="SetFileNameToken"/>.
+        /// </summary>
+        public static string FileNamePattern { get; set; } = FileNames.DefaultPattern;
+
         internal static string SessionId { get; private set; } = NewSessionId();
 
         internal static IReadOnlyDictionary<string, ISnapshotable> Systems => RegisteredSystems;
@@ -45,9 +51,13 @@ namespace Nerdova.Blackbox
             return snapshot;
         }
 
-        /// <summary>Captures the current state, keeps it for this session and writes it to <see cref="CaptureDirectory"/>.</summary>
-        public static Snapshot SaveState(string name)
+        /// <summary>
+        /// Captures the current state, keeps it for this session and writes it to <see cref="CaptureDirectory"/>. Without a
+        /// name, it is named from <see cref="FileNamePattern"/>.
+        /// </summary>
+        public static Snapshot SaveState(string name = null)
         {
+            name ??= NextFileName(".snap");
             var snapshot = Capture(name);
             SavedStates[name] = snapshot;
             LastStateName = name;
@@ -68,10 +78,13 @@ namespace Nerdova.Blackbox
         /// <summary>Adds a named marker at the current frame of the recording.</summary>
         public static void Mark(string label) => Recorder.AddMarker(MarkerKind.Mark, label);
 
-        /// <summary>Writes the recorder's buffer (the last <see cref="Recorder.BufferSeconds"/> of play) to a .bbrec file and returns its path.</summary>
-        public static string SaveRecording(string name)
+        /// <summary>
+        /// Writes the recorder's buffer (the last <see cref="Recorder.BufferSeconds"/> of play) to a .bbrec file and returns
+        /// its path. Without a name, it is named from <see cref="FileNamePattern"/>.
+        /// </summary>
+        public static string SaveRecording(string name = null)
         {
-            var path = Path.Combine(CaptureDirectory, name + ".bbrec");
+            var path = Path.Combine(CaptureDirectory, (name ?? NextFileName(".bbrec")) + ".bbrec");
             Recorder.Current.Save(path);
             return path;
         }
@@ -99,6 +112,13 @@ namespace Nerdova.Blackbox
         /// <inheritdoc cref="Spawn(GameObject, Transform)"/>
         public static GameObject Spawn(GameObject prefab, Vector3 position, Quaternion rotation, Transform parent = null) =>
             Track(Object.Instantiate(prefab, position, rotation, parent), prefab);
+
+        /// <summary>Adds or replaces a {token} for <see cref="FileNamePattern"/>. The value is read each time a file is named.</summary>
+        public static void SetFileNameToken(string token, Func<string> value) => FileNames.Custom[token] = value;
+
+        public static void RemoveFileNameToken(string token) => FileNames.Custom.Remove(token);
+
+        private static string NextFileName(string extension) => FileNames.Unique(CaptureDirectory, FileNames.Expand(FileNamePattern), extension);
 
         /// <summary>Includes a system outside the scene, such as a static manager, in every capture under a fixed key.</summary>
         public static void Register(string key, ISnapshotable system) => RegisteredSystems[key] = system;
