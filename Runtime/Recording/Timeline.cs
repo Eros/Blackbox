@@ -20,7 +20,7 @@ namespace Nerdova.Blackbox
         private static int _resimulatedFrame = -1;
         private static int _target;
         private static int _startedOnFrame;
-        private static int _finishedOnFrame = -1;
+        private static int _reachedOnFrame = -1;
         private static bool _pauseAtEnd;
 
         public static bool Active { get; private set; }
@@ -39,8 +39,12 @@ namespace Nerdova.Blackbox
         // The first re-simulated frame that differed from the recording, or -1.
         public static int FirstDriftFrame { get; private set; } = -1;
 
-        // True when the shown state came from running frames, so play may resume from it.
-        public static bool CanResume => Active && !Resimulating && _resimulatedFrame == Frame;
+        // True when the shown state came from a keyframe restore or re-simulated frames and no live frame has run since,
+        // so play may resume from it.
+        public static bool CanResume => Active && !Resimulating && _resimulatedFrame == Frame && IsStateCurrent;
+
+        // Re-simulations that do not pause at their end let live frames run on from the state they reached.
+        private static bool IsStateCurrent => Time.frameCount == _reachedOnFrame;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void Reset()
@@ -122,9 +126,7 @@ namespace Nerdova.Blackbox
         private static IEnumerator ResimulateRoutine(int target, bool pauseAtEnd)
         {
             var recording = Recording;
-            // Continuing is only valid if no live frame has run since the last re-simulation finished, which happens when it
-            // did not pause at its end.
-            var continues = _resimulatedFrame >= 0 && _resimulatedFrame < target && Time.frameCount == _finishedOnFrame;
+            var continues = _resimulatedFrame >= 0 && _resimulatedFrame < target && IsStateCurrent;
             var current = continues ? _resimulatedFrame : RestoreKeyframe(recording, target);
             if (current < 0 || current >= target)
             {
@@ -161,7 +163,7 @@ namespace Nerdova.Blackbox
             Time.captureDeltaTime = 0f;
             Blackbox.ReplayingFrame = -1;
             Resimulating = false;
-            _finishedOnFrame = Time.frameCount;
+            _reachedOnFrame = Time.frameCount;
             if (_pauseAtEnd)
                 Debug.Break();
         }
@@ -187,6 +189,7 @@ namespace Nerdova.Blackbox
                 BlackboxReapply.Schedule(keyframe.Snapshot, report);
             _shownKeyframe = null;
             _resimulatedFrame = keyframe.Frame;
+            _reachedOnFrame = Time.frameCount;
             EndTraces();
             if (_recording == null)
                 foreach (var trace in Recorder.Traces)

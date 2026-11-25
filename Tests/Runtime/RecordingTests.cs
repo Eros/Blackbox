@@ -58,13 +58,18 @@ namespace Nerdova.Blackbox.Tests
             CollectionAssert.AreEqual(new[] { -1, marker.Frame }, Countdown.FiredOnFrames,
                 "the bug's line runs again while ReplayingFrame equals the marked frame, so a conditional breakpoint stops there");
             Assert.AreEqual(-1, Timeline.FirstDriftFrame, $"re-simulation matches the recording (max drift {Timeline.MaxDrift})");
-            Assert.IsTrue(Timeline.CanResume);
+            Assert.IsFalse(Timeline.CanResume, "live frames ran after the re-simulation ended, so its state has moved on");
 
             var shown = marker.Frame - 3;
             Timeline.Show(shown);
             var record = recording.Frame(shown);
             var pose = recording.Poses.Skip(record.PoseStart).Take(record.PoseCount).Single(candidate => recording.Tracks[candidate.Track].Name == "Bug");
             Assert.AreEqual(pose.Position, _bug.transform.position, "playback shows the recorded pose");
+
+            Timeline.Resimulate(recording.KeyframeAtOrBefore(marker.Frame).Frame, false);
+            Assert.IsTrue(Timeline.CanResume, "a keyframe restored this frame can be resumed from");
+            yield return null;
+            Assert.IsFalse(Timeline.CanResume, "after a live frame it can no longer be resumed from");
         }
 
         [UnityTest]
