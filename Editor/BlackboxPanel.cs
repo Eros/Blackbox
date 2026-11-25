@@ -100,6 +100,8 @@ namespace Nerdova.Blackbox.Editor
 
             if (GUILayout.Button("Open Timeline"))
                 BlackboxTimelineWindow.Open();
+            if (GUILayout.Button("Compare Recordings"))
+                BlackboxReportWindow.Open();
             if (GUILayout.Button("Open Captures Folder"))
                 BlackboxMenu.OpenCapturesFolder();
         }
