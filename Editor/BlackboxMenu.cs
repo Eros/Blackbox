@@ -1,4 +1,3 @@
-using System;
 using System.IO;
 using System.Linq;
 using UnityEditor;
@@ -16,7 +15,7 @@ namespace Nerdova.Blackbox.Editor
         const string PlayFromStateKey = "Nerdova.Blackbox.PlayFromState";
 
         [MenuItem(SaveStateItem, false, 0)]
-        internal static void SaveState() => Blackbox.SaveState(DateTime.Now.ToString("yyyy-MM-dd_HH-mm-ss"));
+        internal static void SaveState() => Blackbox.SaveState();
 
         [MenuItem(SaveStateItem, true)]
         static bool CanSaveState() => EditorApplication.isPlaying;
@@ -55,7 +54,7 @@ namespace Nerdova.Blackbox.Editor
         }
 
         internal static void SaveRecording() =>
-            Debug.Log($"Blackbox saved the recording to {Blackbox.SaveRecording(DateTime.Now.ToString("yyyy-MM-dd_HH-mm-ss"))}");
+            Debug.Log($"Blackbox saved the recording to {Blackbox.SaveRecording()}");
 
         [MenuItem(Root + "Add SnapshotId to All Prefabs", false, 40)]
         static void AddSnapshotIdToAllPrefabs() => SnapshotIdAssigner.AssignAllPrefabs();

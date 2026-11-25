@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using UnityEditor;
 using UnityEngine;
 
@@ -25,11 +26,8 @@ namespace Nerdova.Blackbox.Editor
 
         private void OnFocus() => _latestStateOnDisk = BlackboxMenu.LatestStateName();
 
-        private void OnInspectorUpdate()
-        {
-            if (Application.isPlaying)
-                Repaint();
-        }
+        // Also outside Play Mode, so the file name preview keeps up with {time}.
+        private void OnInspectorUpdate() => Repaint();
 
         private void OnGUI()
         {
@@ -37,6 +35,8 @@ namespace Nerdova.Blackbox.Editor
             DrawStatus();
             EditorGUILayout.Space();
             DrawActions();
+            EditorGUILayout.Space();
+            DrawFileNames();
             EditorGUILayout.EndScrollView();
         }
 
@@ -102,6 +102,21 @@ namespace Nerdova.Blackbox.Editor
                 BlackboxTimelineWindow.Open();
             if (GUILayout.Button("Open Captures Folder"))
                 BlackboxMenu.OpenCapturesFolder();
+        }
+
+        private static void DrawFileNames()
+        {
+            EditorGUILayout.LabelField("File names", EditorStyles.boldLabel);
+            var settings = BlackboxSettings.instance;
+            var pattern = EditorGUILayout.TextField("Pattern", settings.FileNamePattern);
+            if (pattern != settings.FileNamePattern)
+                settings.FileNamePattern = pattern;
+
+            var name = FileNames.Expand(pattern);
+            Row("Next save state", FileNames.Unique(Blackbox.CaptureDirectory, name, ".snap") + ".snap");
+            Row("Next recording", FileNames.Unique(Blackbox.CaptureDirectory, name, ".bbrec") + ".bbrec");
+            EditorGUILayout.LabelField($"Tokens: {string.Join(" ", FileNames.TokenNames.Select(token => $"{{{token}}}"))}. Add your own with Blackbox.SetFileNameToken.",
+                EditorStyles.wordWrappedMiniLabel);
         }
 
         private static string StateText()
