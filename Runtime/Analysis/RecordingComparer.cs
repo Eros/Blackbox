@@ -325,7 +325,7 @@ namespace Nerdova.Blackbox
                     if (valueB.IsNull && inA && !valueA.IsNull && !becameNull.ContainsKey(key))
                         becameNull[key] = (valueB, time, valueA.Text);
 
-                    if (firstChange.ContainsKey(key) || inA && Same(valueA, valueB))
+                    if (firstChange.ContainsKey(key) || inA && SnapshotDiff.Same(valueA, valueB, _options.ValueTolerance))
                         continue;
 
                     if (valueB.ObjectName == "Time" && valueB.Component == "Random")
@@ -436,22 +436,6 @@ namespace Nerdova.Blackbox
             if (!_flattened.TryGetValue(snapshot, out var values))
                 _flattened[snapshot] = values = SnapshotFlattener.Flatten(snapshot);
             return values;
-        }
-
-        private bool Same(FlatValue a, FlatValue b)
-        {
-            if (a.Text == b.Text)
-                return true;
-            if (a.Numbers == null || b.Numbers == null || a.Numbers.Length != b.Numbers.Length)
-                return false;
-            for (var i = 0; i < a.Numbers.Length; i++)
-            {
-                var tolerance = _options.ValueTolerance * Math.Max(1f, Math.Abs(a.Numbers[i]));
-                if (!(Math.Abs(a.Numbers[i] - b.Numbers[i]) <= tolerance))
-                    return false;
-            }
-
-            return true;
         }
 
         private void Row(string name, double a, double b, string unit, string format, bool flagged)

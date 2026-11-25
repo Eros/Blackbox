@@ -75,6 +75,35 @@ namespace Nerdova.Blackbox
         /// </summary>
         public static Coroutine Restore(Snapshot snapshot, bool pause = false) => StartRestore(snapshot, pause, false);
 
+        /// <summary>
+        /// Loads a .snap file as a test fixture: loads its scenes, lets their objects run Start, then restores it. Relative
+        /// paths are resolved from the project folder in the editor, so "Captures/bug.snap" works in tests.
+        /// </summary>
+        public static Coroutine Load(string path) => BlackboxRunner.Instance.StartCoroutine(LoadRoutine(Snapshot.Load(ResolvePath(path))));
+
+        /// <summary>
+        /// Runs frames for a test. Each frame advances game time by <paramref name="deltaTime"/> (default 1/60 s) so the
+        /// result does not depend on the machine's frame rate; pass 0 to use real frame times.
+        /// </summary>
+        public static IEnumerator RunFrames(int frames, float deltaTime = 1f / 60f)
+        {
+            var previous = Time.captureDeltaTime;
+            if (deltaTime > 0f)
+                Time.captureDeltaTime = deltaTime;
+            try
+            {
+                for (var i = 0; i < frames; i++)
+                    yield return null;
+            }
+            finally
+            {
+                Time.captureDeltaTime = previous;
+            }
+        }
+
+        internal static string ResolvePath(string path) =>
+            Path.IsPathRooted(path) ? path : Path.Combine(Path.GetDirectoryName(Application.dataPath) ?? string.Empty, path);
+
         /// <summary>Adds a named marker at the current frame of the recording.</summary>
         public static void Mark(string label) => Recorder.AddMarker(MarkerKind.Mark, label);
 
@@ -176,6 +205,17 @@ namespace Nerdova.Blackbox
 
             if (pause)
                 Debug.Break();
+        }
+
+        // Objects in a scene loaded here would run Start a frame later and overwrite the restored state, so Start runs first.
+        static IEnumerator LoadRoutine(Snapshot snapshot)
+        {
+            var missing = SnapshotRestore.MissingScenePaths(snapshot);
+            foreach (var path in missing)
+                yield return LoadScene(path);
+            if (missing.Count > 0)
+                yield return null;
+            yield return Restore(snapshot);
         }
 
         static AsyncOperation LoadScene(string path)

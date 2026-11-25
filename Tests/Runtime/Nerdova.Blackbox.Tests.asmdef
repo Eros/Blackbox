@@ -3,6 +3,7 @@
     "rootNamespace": "Nerdova.Blackbox.Tests",
     "references": [
         "Nerdova.Blackbox",
+        "Nerdova.Blackbox.Testing",
         "UnityEngine.TestRunner",
         "UnityEditor.TestRunner"
     ],

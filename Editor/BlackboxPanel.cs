@@ -102,6 +102,8 @@ namespace Nerdova.Blackbox.Editor
                 BlackboxTimelineWindow.Open();
             if (GUILayout.Button("Compare Recordings"))
                 BlackboxReportWindow.Open();
+            if (GUILayout.Button("Generate Test From Save State..."))
+                TestGenerator.GenerateFromChosenState();
             if (GUILayout.Button("Open Captures Folder"))
                 BlackboxMenu.OpenCapturesFolder();
         }
