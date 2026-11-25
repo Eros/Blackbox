@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using System.Linq;
 using UnityEditor;
+using UnityEngine;
 
 namespace Nerdova.Blackbox.Editor
 {
@@ -21,13 +22,13 @@ namespace Nerdova.Blackbox.Editor
         static bool CanSaveState() => EditorApplication.isPlaying;
 
         [MenuItem(LoadStateItem, false, 1)]
-        static void LoadLatestState() => Blackbox.LoadState(LatestStateName(), EditorApplication.isPaused);
+        internal static void LoadLatestState() => Blackbox.LoadState(LatestStateName(), EditorApplication.isPaused);
 
         [MenuItem(LoadStateItem, true)]
         static bool CanLoadLatestState() => EditorApplication.isPlaying && LatestStateName() != null;
 
         [MenuItem(PlayFromStateItem, false, 2)]
-        static void PlayFromLatestState()
+        internal static void PlayFromLatestState()
         {
             SessionState.SetString(PlayFromStateKey, LatestStateName());
             EditorApplication.EnterPlaymode();
@@ -47,16 +48,19 @@ namespace Nerdova.Blackbox.Editor
         };
 
         [MenuItem(Root + "Open Captures Folder", false, 20)]
-        static void OpenCapturesFolder()
+        internal static void OpenCapturesFolder()
         {
             Directory.CreateDirectory(Blackbox.CaptureDirectory);
             EditorUtility.RevealInFinder(Blackbox.CaptureDirectory);
         }
 
+        internal static void SaveRecording() =>
+            Debug.Log($"Blackbox saved the recording to {Blackbox.SaveRecording(DateTime.Now.ToString("yyyy-MM-dd_HH-mm-ss"))}");
+
         [MenuItem(Root + "Add SnapshotId to All Prefabs", false, 40)]
         static void AddSnapshotIdToAllPrefabs() => SnapshotIdAssigner.AssignAllPrefabs();
 
-        static string LatestStateName()
+        internal static string LatestStateName()
         {
             if (Blackbox.LastStateName != null)
                 return Blackbox.LastStateName;

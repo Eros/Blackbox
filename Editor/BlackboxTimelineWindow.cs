@@ -40,15 +40,25 @@ namespace Nerdova.Blackbox.Editor
 
         private int ShownFrame => Timeline.Active ? Timeline.Frame : Recording.LastFrame;
 
+        internal static bool RecordSetting
+        {
+            get => EditorPrefs.GetBool(RecordPreference, true);
+            set
+            {
+                EditorPrefs.SetBool(RecordPreference, value);
+                Recorder.Enabled = value && Application.isPlaying;
+            }
+        }
+
         [MenuItem("Window/Blackbox/Timeline")]
         [MenuItem("Tools/Blackbox/Timeline", false, 10)]
-        private static void Open() => GetWindow<BlackboxTimelineWindow>("Blackbox Timeline");
+        internal static void Open() => GetWindow<BlackboxTimelineWindow>("Blackbox Timeline");
 
         [InitializeOnLoadMethod]
         private static void RecordOnEnteringPlayMode() => EditorApplication.playModeStateChanged += change =>
         {
             if (change == PlayModeStateChange.EnteredPlayMode)
-                Recorder.Enabled = EditorPrefs.GetBool(RecordPreference, true);
+                Recorder.Enabled = RecordSetting;
         };
 
         private void OnEnable()
@@ -116,12 +126,9 @@ namespace Nerdova.Blackbox.Editor
         {
             using (new EditorGUILayout.HorizontalScope(EditorStyles.toolbar))
             {
-                var record = GUILayout.Toggle(EditorPrefs.GetBool(RecordPreference, true), "Record", EditorStyles.toolbarButton, GUILayout.Width(52f));
-                if (record != EditorPrefs.GetBool(RecordPreference, true))
-                {
-                    EditorPrefs.SetBool(RecordPreference, record);
-                    Recorder.Enabled = record && Application.isPlaying;
-                }
+                var record = GUILayout.Toggle(RecordSetting, "Record", EditorStyles.toolbarButton, GUILayout.Width(52f));
+                if (record != RecordSetting)
+                    RecordSetting = record;
 
                 _mode = (Mode)EditorGUILayout.EnumPopup(_mode, EditorStyles.toolbarPopup, GUILayout.Width(90f));
                 using (new EditorGUI.DisabledScope(!Application.isPlaying || Recording.Frames.Count == 0))
@@ -142,7 +149,7 @@ namespace Nerdova.Blackbox.Editor
                     if (GUILayout.Button(">|", EditorStyles.toolbarButton, GUILayout.Width(26f)))
                         GoTo(Recording.LastFrame);
                     if (GUILayout.Button($"Save Last {Recorder.BufferSeconds:0}s", EditorStyles.toolbarButton))
-                        Debug.Log($"Blackbox saved the recording to {Blackbox.SaveRecording(DateTime.Now.ToString("yyyy-MM-dd_HH-mm-ss"))}");
+                        BlackboxMenu.SaveRecording();
                 }
 
                 using (new EditorGUI.DisabledScope(!Application.isPlaying))
