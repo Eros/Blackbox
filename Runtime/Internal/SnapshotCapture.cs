@@ -9,10 +9,6 @@ namespace Nerdova.Blackbox
 {
     internal static class SnapshotCapture
     {
-        static readonly List<Component> Components = new();
-        static readonly List<Transform> Nodes = new();
-        static readonly List<string> Paths = new();
-        private static readonly Dictionary<Type, bool> NoSnapshotTypes = new();
         private static readonly Dictionary<Scene, (string Name, string Path)> SceneNames = new();
 
         public static Snapshot Capture(string name, CaptureFilter filter, out int objectCount)
@@ -139,15 +135,13 @@ namespace Nerdova.Blackbox
             writer.WriteName(scene.Path);
             WriteParent(writer, id, report);
 
-            Nodes.Clear();
-            Paths.Clear();
-            HierarchyPath.Collect(id.transform, Nodes, Paths);
-            writer.Write(Nodes.Count);
-            for (var i = 0; i < Nodes.Count; i++)
+            var plan = CapturePlan.For(id);
+            writer.Write(plan.Nodes.Count);
+            for (var i = 0; i < plan.Nodes.Count; i++)
             {
-                writer.WriteName(Paths[i]);
-                writer.Write(Nodes[i].gameObject.activeSelf);
-                WriteComponents(writer, fields, filter, Nodes[i].gameObject, report);
+                writer.WriteName(plan.Paths[i]);
+                writer.Write(plan.Nodes[i].activeSelf);
+                WriteComponents(writer, fields, filter, plan.Components[i], report);
             }
         }
 
@@ -175,42 +169,45 @@ namespace Nerdova.Blackbox
             writer.WriteName(HierarchyPath.From(owner.transform, parent));
         }
 
-        static void WriteComponents(SnapshotWriter writer, FieldWriter fields, CaptureFilter filter, GameObject gameObject, CoverageReport report)
+        static void WriteComponents(SnapshotWriter writer, FieldWriter fields, CaptureFilter filter, CapturePlan.Entry[] entries, CoverageReport report)
         {
-            gameObject.GetComponents(Components);
-            Components.RemoveAll(component => component == null || component is SnapshotId || IsExcluded(component.GetType(), filter));
-            writer.Write(Components.Count);
-            for (var i = 0; i < Components.Count; i++)
+            var count = 0;
+            foreach (var entry in entries)
+                if (!filter.Excludes(entry.Type))
+                    count++;
+
+            writer.Write(count);
+            foreach (var entry in entries)
             {
-                var component = Components[i];
-                var type = component.GetType();
-                var kind = Serializers.KindOf(component);
-                writer.WriteName(TypeNames.Of(type));
-                writer.Write(Occurrence(i, type));
+                if (filter.Excludes(entry.Type))
+                    continue;
+
+                var component = entry.Component;
+                writer.WriteName(entry.TypeName);
+                writer.Write(entry.Occurrence);
                 writer.Write(Serializers.EnabledState(component));
-                writer.Write((byte)kind);
+                writer.Write((byte)entry.Kind);
                 writer.Write(Serializers.Version);
 
                 var start = writer.BeginBlock();
                 try
                 {
-                    Serializers.Write(kind, component, writer, fields);
+                    Serializers.Write(entry.Kind, component, writer, fields);
                 }
                 catch (Exception exception)
                 {
                     writer.Rewind(start);
-                    report.Add(type.Name, $"capture failed: {exception.Message}");
+                    report.Add(entry.Type.Name, $"capture failed: {exception.Message}");
                 }
 
                 writer.EndBlock(start);
 
-                var custom = component as ISnapshotable;
-                writer.Write(custom != null);
-                if (custom != null)
-                    WriteCustom(writer, custom, type.Name, report);
+                writer.Write(entry.Custom != null);
+                if (entry.Custom != null)
+                    WriteCustom(writer, entry.Custom, entry.Type.Name, report);
 
-                if (kind == SerializerKind.None && custom == null && !Serializers.IsStateless(component))
-                    report.Add(type.Name, "no serializer; only its enabled state is captured");
+                if (entry.Unserialized)
+                    report.Add(entry.Type.Name, "no serializer; only its enabled state is captured");
             }
         }
 
@@ -235,24 +232,6 @@ namespace Nerdova.Blackbox
             if (!SceneNames.TryGetValue(scene, out var names))
                 SceneNames[scene] = names = (scene.name, scene.path);
             return names;
-        }
-
-        // Matches ComponentLookup.Occurrence: everything filtered out of Components is a different type, so earlier
-        // components of the same type are all still in the list.
-        private static int Occurrence(int index, Type type)
-        {
-            var occurrence = 0;
-            for (var i = 0; i < index; i++)
-                if (Components[i].GetType() == type)
-                    occurrence++;
-            return occurrence;
-        }
-
-        static bool IsExcluded(Type type, CaptureFilter filter)
-        {
-            if (!NoSnapshotTypes.TryGetValue(type, out var excluded))
-                NoSnapshotTypes[type] = excluded = type.IsDefined(typeof(NoSnapshotAttribute), true);
-            return excluded || filter.Excludes(type);
         }
     }
 }

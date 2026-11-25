@@ -146,6 +146,33 @@ namespace Nerdova.Blackbox.Tests
         }
 
         [UnityTest]
+        public IEnumerator CapturePicksUpHierarchyChangesBetweenCaptures()
+        {
+            var walker = SpawnWalker(Vector3.zero, Vector3.zero);
+            yield return null;
+            Blackbox.Capture("test-before-changes");
+
+            var arm = new GameObject("Arm");
+            arm.transform.SetParent(walker.transform, false);
+            var armWalker = arm.AddComponent<Walker>();
+            var counter = walker.gameObject.AddComponent<Counter>();
+            yield return null;
+            Blackbox.Capture("test-new-child");
+
+            arm.name = "Hand";
+            armWalker.hits = 8;
+            counter.custom = 3;
+            var snapshot = Blackbox.Capture("test-renamed-child");
+
+            armWalker.hits = 0;
+            counter.custom = 0;
+            Blackbox.Restore(snapshot);
+
+            Assert.AreEqual(8, armWalker.hits, "a child added and then renamed after earlier captures is captured under its new path");
+            Assert.AreEqual(3, counter.custom, "a component added after an earlier capture is captured");
+        }
+
+        [UnityTest]
         public IEnumerator MeasureBudgets()
         {
             for (var i = 0; i < 1000; i++)

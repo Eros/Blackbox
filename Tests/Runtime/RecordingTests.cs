@@ -1,6 +1,7 @@
 using System.Collections;
 using System.IO;
 using System.Linq;
+using System.Threading;
 using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.TestTools;
@@ -64,6 +65,29 @@ namespace Nerdova.Blackbox.Tests
             var record = recording.Frame(shown);
             var pose = recording.Poses.Skip(record.PoseStart).Take(record.PoseCount).Single(candidate => recording.Tracks[candidate.Track].Name == "Bug");
             Assert.AreEqual(pose.Position, _bug.transform.position, "playback shows the recorded pose");
+        }
+
+        [UnityTest]
+        public IEnumerator ResimulationMatchesAcrossALongFrame()
+        {
+            _bug = new GameObject("Mover", typeof(SnapshotId), typeof(Walker));
+            _bug.GetComponent<Walker>().velocity = Vector3.right;
+            yield return null;
+            Recorder.Clear();
+            for (var i = 0; i < 3; i++)
+                yield return null;
+            Thread.Sleep((int)(Time.maximumDeltaTime * 1000f) + 150);
+            for (var i = 0; i < 3; i++)
+                yield return null;
+
+            var recording = Recorder.Current;
+            Assert.IsTrue(recording.Frames.Any(frame => frame.UnscaledDeltaTime > Time.maximumDeltaTime), "the recording holds a frame longer than maximumDeltaTime");
+            Assert.AreEqual(recording.FirstFrame, recording.KeyframeAtOrBefore(recording.LastFrame).Frame, "the long frame is re-simulated, not restored from a keyframe");
+
+            Timeline.Enter();
+            yield return Timeline.Resimulate(recording.LastFrame, false);
+
+            Assert.AreEqual(-1, Timeline.FirstDriftFrame, $"a frame Unity capped at maximumDeltaTime replays capped too (max drift {Timeline.MaxDrift})");
         }
 
         [UnityTest]

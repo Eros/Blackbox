@@ -43,6 +43,8 @@ namespace Nerdova.Blackbox
 
         internal GameObject SourcePrefab { get; set; }
 
+        internal CapturePlan CapturePlan { get; set; }
+
         internal static uint SpawnSequence { get; set; }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]

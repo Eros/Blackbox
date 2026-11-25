@@ -20,6 +20,7 @@ namespace Nerdova.Blackbox
         private static int _resimulatedFrame = -1;
         private static int _target;
         private static int _startedOnFrame;
+        private static int _finishedOnFrame = -1;
         private static bool _pauseAtEnd;
 
         public static bool Active { get; private set; }
@@ -121,7 +122,10 @@ namespace Nerdova.Blackbox
         private static IEnumerator ResimulateRoutine(int target, bool pauseAtEnd)
         {
             var recording = Recording;
-            var current = _resimulatedFrame >= 0 && _resimulatedFrame < target ? _resimulatedFrame : RestoreKeyframe(recording, target);
+            // Continuing is only valid if no live frame has run since the last re-simulation finished, which happens when it
+            // did not pause at its end.
+            var continues = _resimulatedFrame >= 0 && _resimulatedFrame < target && Time.frameCount == _finishedOnFrame;
+            var current = continues ? _resimulatedFrame : RestoreKeyframe(recording, target);
             if (current < 0 || current >= target)
             {
                 _resimulation = null;
@@ -157,13 +161,17 @@ namespace Nerdova.Blackbox
             Time.captureDeltaTime = 0f;
             Blackbox.ReplayingFrame = -1;
             Resimulating = false;
+            _finishedOnFrame = Time.frameCount;
             if (_pauseAtEnd)
                 Debug.Break();
         }
 
         private static void PrepareFrame(Recording recording, int frame)
         {
-            Time.captureDeltaTime = recording.Frame(frame).UnscaledDeltaTime;
+            // Live frames longer than maximumDeltaTime had their deltaTime capped, but captureDeltaTime is not capped, so a
+            // long frame is replayed from the capped delta. Paused frames keep the real one, since deltaTime is zero anyway.
+            var record = recording.Frame(frame);
+            Time.captureDeltaTime = record.TimeScale > 0f ? record.DeltaTime / record.TimeScale : record.UnscaledDeltaTime;
             Blackbox.ReplayingFrame = frame;
             PlayTraces(frame, _target);
         }
