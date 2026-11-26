@@ -1,4 +1,6 @@
 using System.Linq;
+using Nerdova.Blackbox.Analysis;
+using Nerdova.Blackbox.Replay;
 using NUnit.Framework;
 using UnityEngine;
 

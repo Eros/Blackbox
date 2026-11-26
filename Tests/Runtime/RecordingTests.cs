@@ -2,6 +2,7 @@ using System.Collections;
 using System.IO;
 using System.Linq;
 using System.Threading;
+using Nerdova.Blackbox.Replay;
 using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.TestTools;
@@ -12,10 +13,13 @@ namespace Nerdova.Blackbox.Tests
     {
         private GameObject _bug;
         private string _file;
+        private bool _errorCapture;
 
         [SetUp]
         public void SetUp()
         {
+            _errorCapture = ErrorCapture.Enabled;
+            ErrorCapture.Enabled = false;
             Countdown.FiredOnFrames.Clear();
             Recorder.Clear();
             Recorder.KeyframeInterval = 10;
@@ -23,10 +27,11 @@ namespace Nerdova.Blackbox.Tests
             Recorder.Enabled = true;
         }
 
-        [TearDown]
-        public void TearDown()
+        [UnityTearDown]
+        public IEnumerator TearDown()
         {
-            Timeline.Exit();
+            ErrorCapture.Enabled = _errorCapture;
+            yield return Timeline.Exit();
             Recorder.Enabled = false;
             Recorder.KeyframeInterval = 0;
             Recorder.KeyframeSeconds = 0.5f;
@@ -48,7 +53,7 @@ namespace Nerdova.Blackbox.Tests
                 yield return null;
 
             var recording = Recorder.Current;
-            var marker = recording.Markers.Single(candidate => candidate.Kind == MarkerKind.Error && candidate.Text == "Countdown reached zero");
+            var marker = recording.Markers.Single(candidate => candidate.Kind == MarkerKind.Error && candidate.Text.StartsWith("Countdown reached zero"));
             Assert.AreEqual(-1, Countdown.FiredOnFrames.Single(), "live play is not a replay");
             Assert.Greater(marker.Frame, recording.KeyframeAtOrBefore(marker.Frame).Frame, "the bug happens between keyframes, so reaching it needs real frames");
 

@@ -1,5 +1,8 @@
 using System.Collections.Generic;
 using System.Diagnostics;
+using Nerdova.Blackbox.Capture;
+using Nerdova.Blackbox.Core;
+using Nerdova.Blackbox.Replay;
 using UnityEngine;
 using UnityEngine.LowLevel;
 using UnityEngine.PlayerLoop;
@@ -13,15 +16,14 @@ namespace Nerdova.Blackbox
     /// </summary>
     public static class Recorder
     {
-        private static readonly Dictionary<SnapshotId, int> TrackIndices = new();
-        private static int _framesSinceKeyframe;
-        private static int _fixedSteps;
-        private static double _lastKeyframeTime;
-        private static bool _keyframeDue;
-        private static double _averageTicks;
-
         /// <summary>Records while true. The editor turns it on when entering Play Mode, unless switched off in the Timeline window.</summary>
-        public static bool Enabled { get; set; }
+        public static bool Enabled
+        {
+            get => State.Enabled;
+            set => State.Enabled = value;
+        }
+
+        // These settings outlive the play session; they last as long as the domain.
 
         /// <summary>How much play the buffer keeps, in seconds.</summary>
         public static float BufferSeconds { get; set; } = 30f;
@@ -36,14 +38,14 @@ namespace Nerdova.Blackbox
         public static int KeyframeInterval { get; set; }
 
         /// <summary>Time the recorder took on the last frame, in milliseconds.</summary>
-        public static double LastCostMs { get; private set; }
+        public static double LastCostMs => State.LastCostMs;
 
-        public static double AverageCostMs => _averageTicks * 1000.0 / Stopwatch.Frequency;
+        public static double AverageCostMs => State.AverageTicks * 1000.0 / Stopwatch.Frequency;
 
-        public static double MaxCostMs { get; private set; }
+        public static double MaxCostMs => State.MaxCostMs;
 
         /// <summary>Time the most recent keyframe took to capture, in milliseconds.</summary>
-        public static double LastKeyframeMs { get; private set; }
+        public static double LastKeyframeMs => State.LastKeyframeMs;
 
         public static long MemoryBytes
         {
@@ -58,22 +60,24 @@ namespace Nerdova.Blackbox
 
         public static int TrackedObjects => SnapshotId.Active.Count;
 
-        internal static Recording Current { get; private set; } = new();
+        internal static Recording Current => State.Current;
 
         // Set while the timeline replays the past, so those frames are not recorded over the buffer.
-        internal static bool Suspended { get; set; }
-
-        internal static int NextFrame { get; private set; }
-
-        // Module traces recorded alongside the buffer; registered once per domain.
-        internal static List<IFrameTrace> Traces { get; } = new();
-
-        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        private static void Install()
+        internal static bool Suspended
         {
-            Enabled = false;
-            Suspended = false;
-            Clear();
+            get => State.Suspended;
+            set => State.Suspended = value;
+        }
+
+        internal static int NextFrame => State.NextFrame;
+
+        internal static List<IFrameTrace> Traces => Modules.Traces;
+
+        private static SessionState State => BlackboxSession.Current.RecorderState;
+
+        // Runs at the start of every play session, so each hookup removes itself first.
+        internal static void Install()
+        {
             Application.logMessageReceived -= OnLog;
             Application.logMessageReceived += OnLog;
             SceneManager.sceneLoaded -= OnSceneLoaded;
@@ -101,51 +105,55 @@ namespace Nerdova.Blackbox
         /// <summary>Starts a new buffer, for example after state jumps somewhere the recording cannot follow.</summary>
         public static void Clear()
         {
-            Current = new Recording();
-            TrackIndices.Clear();
-            NextFrame = 0;
-            _framesSinceKeyframe = 0;
-            _averageTicks = 0;
-            MaxCostMs = 0;
+            var state = State;
+            state.Current = new Recording();
+            state.TrackIndices.Clear();
+            state.NextFrame = 0;
+            state.FramesSinceKeyframe = 0;
+            state.AverageTicks = 0;
+            state.MaxCostMs = 0;
             foreach (var trace in Traces)
                 trace.Clear();
         }
 
         internal static void AddMarker(MarkerKind kind, string text)
         {
-            if (Enabled && !Suspended)
-                Current.Markers.Add(new Marker(NextFrame, kind, text));
+            var state = State;
+            if (state.Enabled && !state.Suspended)
+                state.Current.Markers.Add(new Marker(state.NextFrame, kind, text));
         }
 
         // Resumes recording from a frame of the current buffer, dropping the future that was replaced.
         internal static void ResumeFrom(int frame)
         {
-            Current.TruncateAfter(frame);
+            var state = State;
+            state.Current.TruncateAfter(frame);
             foreach (var trace in Traces)
                 trace.TruncateAfter(frame);
-            TrackIndices.Clear();
-            NextFrame = frame + 1;
-            _keyframeDue = true;
-            Suspended = false;
+            state.TrackIndices.Clear();
+            state.NextFrame = frame + 1;
+            state.KeyframeDue = true;
+            state.Suspended = false;
         }
 
-        private static void CountFixedStep() => _fixedSteps++;
+        private static void CountFixedStep() => State.FixedSteps++;
 
         private static void RecordFrame()
         {
-            var fixedSteps = _fixedSteps;
-            _fixedSteps = 0;
+            var state = State;
+            var fixedSteps = state.FixedSteps;
+            state.FixedSteps = 0;
             Timeline.OnEndOfFrame();
-            if (!Enabled || Suspended || !Application.isPlaying)
+            if (!state.Enabled || state.Suspended || !Application.isPlaying)
                 return;
 
             var start = Stopwatch.GetTimestamp();
-            var recording = Current;
-            var frame = NextFrame++;
+            var recording = state.Current;
+            var frame = state.NextFrame++;
             var poseStart = recording.Poses.Count;
             foreach (var id in SnapshotId.Active)
             {
-                var track = TrackOf(id, frame);
+                var track = TrackOf(state, id, frame);
                 recording.Tracks[track].LastFrame = frame;
                 id.transform.GetPositionAndRotation(out var position, out var rotation);
                 recording.Poses.Add(new PoseRecord(track, position, rotation));
@@ -155,29 +163,32 @@ namespace Nerdova.Blackbox
             foreach (var trace in Traces)
                 trace.RecordFrame(frame);
 
-            _framesSinceKeyframe++;
-            if (IsKeyframeDue(recording))
-                CaptureKeyframe(recording, frame);
+            state.FramesSinceKeyframe++;
+            if (IsKeyframeDue(state, recording))
+                CaptureKeyframe(state, recording, frame);
 
             var ticks = Stopwatch.GetTimestamp() - start;
-            LastCostMs = ticks * 1000.0 / Stopwatch.Frequency;
-            MaxCostMs = System.Math.Max(MaxCostMs, LastCostMs);
-            _averageTicks = _averageTicks == 0 ? ticks : _averageTicks * 0.95 + ticks * 0.05;
+            state.LastCostMs = ticks * 1000.0 / Stopwatch.Frequency;
+            state.MaxCostMs = System.Math.Max(state.MaxCostMs, state.LastCostMs);
+            state.AverageTicks = state.AverageTicks == 0 ? ticks : state.AverageTicks * 0.95 + ticks * 0.05;
+
+            ErrorCapture.AfterFrame();
+            Watches.AfterFrame();
         }
 
-        private static void CaptureKeyframe(Recording recording, int frame)
+        private static void CaptureKeyframe(SessionState state, Recording recording, int frame)
         {
             var start = Stopwatch.GetTimestamp();
             var snapshot = SnapshotCapture.Capture($"frame {frame}", Blackbox.Filter, out _);
-            LastKeyframeMs = (Stopwatch.GetTimestamp() - start) * 1000.0 / Stopwatch.Frequency;
+            state.LastKeyframeMs = (Stopwatch.GetTimestamp() - start) * 1000.0 / Stopwatch.Frequency;
             if (recording.Keyframes.Count == 0)
                 recording.Coverage = snapshot.Coverage;
             recording.Keyframes.Add(new KeyframeRecord(frame, snapshot, Time.timeAsDouble - Time.fixedTimeAsDouble));
             foreach (var trace in Traces)
                 trace.RecordKeyframe(frame);
-            _framesSinceKeyframe = 0;
-            _lastKeyframeTime = Time.unscaledTimeAsDouble;
-            _keyframeDue = false;
+            state.FramesSinceKeyframe = 0;
+            state.LastKeyframeTime = Time.unscaledTimeAsDouble;
+            state.KeyframeDue = false;
 
             var cutoff = Time.unscaledTimeAsDouble - BufferSeconds;
             var oldest = recording.FirstFrame;
@@ -186,38 +197,39 @@ namespace Nerdova.Blackbox
             recording.Trim(oldest);
             foreach (var trace in Traces)
                 trace.Trim(recording.FirstFrame);
-            ForgetDestroyedTracks();
+            ForgetDestroyedTracks(state.TrackIndices);
         }
 
-        private static bool IsKeyframeDue(Recording recording) =>
-            _keyframeDue || recording.Keyframes.Count == 0
-            || Time.unscaledTimeAsDouble - _lastKeyframeTime >= KeyframeSeconds
-            || KeyframeInterval > 0 && _framesSinceKeyframe >= KeyframeInterval;
+        private static bool IsKeyframeDue(SessionState state, Recording recording) =>
+            state.KeyframeDue || recording.Keyframes.Count == 0
+            || Time.unscaledTimeAsDouble - state.LastKeyframeTime >= KeyframeSeconds
+            || KeyframeInterval > 0 && state.FramesSinceKeyframe >= KeyframeInterval;
 
         // shortcut: Tracks keeps one entry per object seen since the buffer was cleared; trim it with the frames if
         // games that spawn thousands of short-lived objects show the growth.
-        private static void ForgetDestroyedTracks()
+        private static void ForgetDestroyedTracks(Dictionary<SnapshotId, int> trackIndices)
         {
             List<SnapshotId> destroyed = null;
-            foreach (var id in TrackIndices.Keys)
+            foreach (var id in trackIndices.Keys)
                 if (id == null)
                     (destroyed ??= new List<SnapshotId>()).Add(id);
             if (destroyed != null)
                 foreach (var id in destroyed)
-                    TrackIndices.Remove(id);
+                    trackIndices.Remove(id);
         }
 
-        private static int TrackOf(SnapshotId id, int frame)
+        private static int TrackOf(SessionState state, SnapshotId id, int frame)
         {
-            if (TrackIndices.TryGetValue(id, out var track))
+            if (state.TrackIndices.TryGetValue(id, out var track))
                 return track;
 
-            track = Current.Tracks.Count;
-            Current.Tracks.Add(new Track(id.Key, id.name, id.gameObject.scene.name, frame));
-            TrackIndices.Add(id, track);
+            track = state.Current.Tracks.Count;
+            state.Current.Tracks.Add(new Track(id.Key, id.name, id.gameObject.scene.name, frame));
+            state.TrackIndices.Add(id, track);
             return track;
         }
 
+        // Errors keep their stack trace on later lines; the timeline and reports show the first line.
         private static void OnLog(string message, string stackTrace, LogType type)
         {
             var kind = type switch
@@ -226,9 +238,26 @@ namespace Nerdova.Blackbox
                 LogType.Warning => MarkerKind.Warning,
                 _ => MarkerKind.Error,
             };
-            AddMarker(kind, message);
+            AddMarker(kind, kind == MarkerKind.Error && !string.IsNullOrEmpty(stackTrace) ? $"{message}\n{stackTrace.TrimEnd()}" : message);
         }
 
         private static void OnSceneLoaded(Scene scene, LoadSceneMode mode) => AddMarker(MarkerKind.SceneLoad, scene.name);
+
+        internal sealed class SessionState
+        {
+            public readonly Dictionary<SnapshotId, int> TrackIndices = new();
+            public Recording Current = new();
+            public bool Enabled;
+            public bool Suspended;
+            public int NextFrame;
+            public int FramesSinceKeyframe;
+            public int FixedSteps;
+            public double LastKeyframeTime;
+            public bool KeyframeDue;
+            public double AverageTicks;
+            public double LastCostMs;
+            public double MaxCostMs;
+            public double LastKeyframeMs;
+        }
     }
 }

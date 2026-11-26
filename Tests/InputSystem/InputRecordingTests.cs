@@ -1,4 +1,5 @@
 using System.Collections;
+using Nerdova.Blackbox.Replay;
 using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -31,10 +32,10 @@ namespace Nerdova.Blackbox.InputSystem.Tests
             Recorder.Enabled = true;
         }
 
-        [TearDown]
-        public void TearDown()
+        [UnityTearDown]
+        public IEnumerator TearDown()
         {
-            Timeline.Exit();
+            yield return Timeline.Exit();
             Recorder.Enabled = false;
             Recorder.KeyframeInterval = 0;
             Recorder.KeyframeSeconds = 0.5f;

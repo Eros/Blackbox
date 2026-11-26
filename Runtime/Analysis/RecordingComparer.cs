@@ -3,25 +3,11 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using System.Text.RegularExpressions;
+using Nerdova.Blackbox.Replay;
 using UnityEngine;
 
-namespace Nerdova.Blackbox
+namespace Nerdova.Blackbox.Analysis
 {
-    internal sealed class ComparisonOptions
-    {
-        // Both recordings are aligned at the first marker with this text; null aligns them at their first frame.
-        public string AlignMarker { get; set; }
-
-        public float PositionTolerance { get; set; } = 0.01f;
-
-        public float ValueTolerance { get; set; } = 0.0001f;
-
-        public int MaxChanges { get; set; } = 200;
-
-        public int MaxKeyframePairs { get; set; } = 30;
-    }
-
-    // Lines two recordings up by time and works out what changed, what may be wrong and where it probably started.
     internal sealed class RecordingComparer
     {
         private const double ContextSeconds = 5.0;
@@ -536,7 +522,7 @@ namespace Nerdova.Blackbox
         private static Marker? FirstMarker(Recording recording, string text)
         {
             foreach (var marker in recording.Markers)
-                if (marker.Text == text)
+                if ((marker.Text ?? string.Empty).Split('\n')[0].Trim() == text)
                     return marker;
             return null;
         }

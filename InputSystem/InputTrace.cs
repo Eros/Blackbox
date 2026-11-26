@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using Nerdova.Blackbox.Core;
+using Nerdova.Blackbox.Replay;
 using Unity.Collections.LowLevel.Unsafe;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -7,10 +9,9 @@ using UnityEngine.InputSystem.LowLevel;
 
 namespace Nerdova.Blackbox.InputSystem
 {
-    // Records every input event the Input System processes, as raw bytes indexed by recorder frame, plus every device's
-    // full state at each keyframe. Re-simulation queues the keyframe's device states, then each frame's events just
-    // before that frame's input update, so game code reads the same input it read live.
-    internal sealed unsafe class InputTrace : IFrameTrace
+    // Re-simulation queues each frame's recorded events just before that frame's input update, so game code reads the
+    // same input it read live.
+    internal sealed unsafe class InputTrace : IFrameTrace, IBlackboxModule
     {
         private static readonly InputTrace Instance = new();
 
@@ -40,12 +41,12 @@ namespace Nerdova.Blackbox.InputSystem
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void Register()
         {
-            Instance.Clear();
-            if (!Recorder.Traces.Contains(Instance))
-                Recorder.Traces.Add(Instance);
+            Modules.Register(Instance);
             UnityEngine.InputSystem.InputSystem.onEvent -= Instance.OnEvent;
             UnityEngine.InputSystem.InputSystem.onEvent += Instance.OnEvent;
         }
+
+        public void ResetSession() => Clear();
 
         public void Clear()
         {

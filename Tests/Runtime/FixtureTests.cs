@@ -1,6 +1,7 @@
 using System.Collections;
 using System.Collections.Generic;
 using System.IO;
+using Nerdova.Blackbox.Analysis;
 using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.TestTools;

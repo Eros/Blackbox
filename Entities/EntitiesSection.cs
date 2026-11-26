@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
+using Nerdova.Blackbox.Capture;
+using Nerdova.Blackbox.Core;
 using Unity.Collections;
 using Unity.Collections.LowLevel.Unsafe;
 using Unity.Entities;
@@ -10,19 +12,15 @@ using Hash128 = UnityEngine.Hash128;
 
 namespace Nerdova.Blackbox.Entities
 {
-    // Captures every entity in every game world, per component: unmanaged data and buffers as bytes, managed components
-    // through the field walker, enabled bits, and shared components by value. Entity fields are stored as stable keys and
-    // remapped on restore. Restore re-creates missing entities, destroys extras and matches each entity's component set.
-    internal sealed unsafe class EntitiesSection : ICaptureSection
+    // Entity fields are stored as stable keys and remapped on restore, since entity index and version change across sessions.
+    internal sealed unsafe class EntitiesSection : ICaptureSection, IBlackboxModule
     {
-        private const string Key = "Entities";
-
-        private static readonly Dictionary<string, WorldIds> Worlds = new();
+        private readonly Dictionary<string, WorldIds> _worlds = new();
 
         // Shared component values are kept as boxed objects for this session only: they often hold engine references
         // (meshes, materials) that cannot be written to a file safely.
         // shortcut: the list grows by one entry per distinct shared value per capture; dedupe if long sessions show it.
-        private static readonly List<object> SharedValues = new();
+        private readonly List<object> _sharedValues = new();
 
         private static readonly MethodInfo SetSharedMethod = typeof(EntityManager).GetMethods()
             .First(method => method.Name == nameof(EntityManager.SetSharedComponentManaged) && method.IsGenericMethodDefinition
@@ -34,8 +32,8 @@ namespace Nerdova.Blackbox.Entities
 
         private static readonly Dictionary<Type, MethodInfo> SetSharedByType = new();
 
-        private static IReadOnlyDictionary<Entity, Hash128> _captureKeys;
-        private static Dictionary<Hash128, Entity> _restoreEntities;
+        private IReadOnlyDictionary<Entity, Hash128> _captureKeys;
+        private Dictionary<Hash128, Entity> _restoreEntities;
 
         private enum Kind : byte
         {
@@ -52,14 +50,24 @@ namespace Nerdova.Blackbox.Entities
 #endif
         private static void Register()
         {
-            Worlds.Clear();
-            SharedValues.Clear();
-            Blackbox.Sections[Key] = new EntitiesSection();
-            ValueHandler.Register(typeof(Entity), new ValueHandler(WriteEntityField, ReadEntityField));
+            var section = Modules.Register(new EntitiesSection());
+            ValueHandler.Register(typeof(Entity), new ValueHandler(section.WriteEntityField, section.ReadEntityField));
+        }
+
+        public string Key => "Entities";
+
+        public void ResetSession()
+        {
+            _worlds.Clear();
+            _sharedValues.Clear();
+            _captureKeys = null;
+            _restoreEntities = null;
         }
 
         public void Capture(SnapshotWriter writer, FieldWriter fields, CaptureFilter filter, CoverageReport report)
         {
+            // Only the default world sets these, so a capture without it must not resolve the previous capture's keys.
+            _captureKeys = null;
             var worlds = GameWorlds();
             writer.Write(worlds.Count);
             foreach (var world in worlds)
@@ -68,6 +76,7 @@ namespace Nerdova.Blackbox.Entities
 
         public void Restore(SnapshotReader reader, FieldReader fields, bool sameSession, CoverageReport report)
         {
+            _restoreEntities = null;
             var worldCount = reader.ReadInt32();
             for (var i = 0; i < worldCount; i++)
             {
@@ -94,14 +103,14 @@ namespace Nerdova.Blackbox.Entities
             return worlds;
         }
 
-        private static WorldIds IdsFor(World world)
+        private WorldIds IdsFor(World world)
         {
-            if (!Worlds.TryGetValue(world.Name, out var ids))
-                Worlds[world.Name] = ids = new WorldIds();
+            if (!_worlds.TryGetValue(world.Name, out var ids))
+                _worlds[world.Name] = ids = new WorldIds();
             return ids;
         }
 
-        private static void CaptureWorld(World world, SnapshotWriter writer, FieldWriter fields, CaptureFilter filter, CoverageReport report)
+        private void CaptureWorld(World world, SnapshotWriter writer, FieldWriter fields, CaptureFilter filter, CoverageReport report)
         {
             var entityManager = world.EntityManager;
             entityManager.CompleteAllTrackedJobs();
@@ -137,7 +146,7 @@ namespace Nerdova.Blackbox.Entities
             }
         }
 
-        private static void WriteComponent(in ComponentContext context, DynamicComponentTypeHandle handle,
+        private void WriteComponent(in ComponentContext context, DynamicComponentTypeHandle handle,
             Dictionary<TypeIndex, DynamicSharedComponentTypeHandle> sharedHandles, SnapshotWriter writer, FieldWriter fields, CaptureFilter filter)
         {
             var typeIndex = context.Type.TypeIndex;
@@ -180,8 +189,8 @@ namespace Nerdova.Blackbox.Entities
                     if (!sharedHandles.TryGetValue(typeIndex, out var sharedHandle))
                         sharedHandles[typeIndex] = sharedHandle = context.EntityManager.GetDynamicSharedComponentTypeHandle(context.Type);
                     var sharedIndex = context.Chunk.GetSharedComponentIndex(ref sharedHandle);
-                    writer.Write(SharedValues.Count);
-                    SharedValues.Add(context.EntityManager.GetSharedComponentDataBoxed(sharedIndex, typeIndex));
+                    writer.Write(_sharedValues.Count);
+                    _sharedValues.Add(context.EntityManager.GetSharedComponentDataBoxed(sharedIndex, typeIndex));
                     break;
                 }
                 case Kind.Managed:
@@ -249,7 +258,7 @@ namespace Nerdova.Blackbox.Entities
             return records;
         }
 
-        private static void RestoreWorld(World world, List<EntityRecord> records, uint sequence, SnapshotReader reader, FieldReader fields,
+        private void RestoreWorld(World world, List<EntityRecord> records, uint sequence, SnapshotReader reader, FieldReader fields,
             bool sameSession, CoverageReport report)
         {
             var entityManager = world.EntityManager;
@@ -305,11 +314,8 @@ namespace Nerdova.Blackbox.Entities
             }
         }
 
-        // In another session, captured entities with no live match take an unkeyed live entity with the same component set
-        // before any are created, so entities that systems hold handles to (scene entities, singletons) keep their
-        // identity. In the capturing session unkeyed entities were created after the capture, so none are paired.
-        // Unkeyed entities left over are destroyed.
-        // Returns each created entity with a live entity of the same component set to copy shared values from, or Entity.Null.
+        // In another session, unmatched captured entities reuse an unkeyed live entity with the same component set before
+        // any are created, so entities that systems hold handles to (scene entities, singletons) keep their identity.
         private static Dictionary<Entity, Entity> PairOrCreate(EntityManager entityManager, List<EntityRecord> records, Dictionary<Hash128, Entity> byKey,
             List<Entity> unbound, WorldIds ids, bool sameSession)
         {
@@ -380,7 +386,7 @@ namespace Nerdova.Blackbox.Entities
 
         // In another session a matched entity already holds the shared values it was loaded with; only re-created
         // entities are left with defaults, so only those are reported.
-        private static void RestoreShared(EntityManager entityManager, Entity entity, EntityRecord record, SnapshotReader reader, bool sameSession, bool created, CoverageReport report)
+        private void RestoreShared(EntityManager entityManager, Entity entity, EntityRecord record, SnapshotReader reader, bool sameSession, bool created, CoverageReport report)
         {
             foreach (var component in record.Components.Where(component => component.Kind == Kind.Shared && component.Type != TypeIndex.Null))
             {
@@ -394,9 +400,9 @@ namespace Nerdova.Blackbox.Entities
 
                 reader.Position = component.Start;
                 var index = reader.ReadInt32();
-                if (index < 0 || index >= SharedValues.Count)
+                if (index < 0 || index >= _sharedValues.Count)
                     continue;
-                SetShared(entityManager, entity, type, SharedValues[index]);
+                SetShared(entityManager, entity, type, _sharedValues[index]);
             }
         }
 
@@ -526,7 +532,7 @@ namespace Nerdova.Blackbox.Entities
 
         // Entity fields on MonoBehaviours refer to the default world, the one GameObjects talk to.
         // shortcut: entities in other worlds restore as Entity.Null; carry the world name if hybrid code spans worlds.
-        private static void WriteEntityField(SnapshotWriter writer, object value)
+        private void WriteEntityField(SnapshotWriter writer, object value)
         {
             Hash128 key = default;
             var found = _captureKeys != null && _captureKeys.TryGetValue((Entity)value, out key);
@@ -535,7 +541,7 @@ namespace Nerdova.Blackbox.Entities
                 writer.Write(key);
         }
 
-        private static object ReadEntityField(SnapshotReader reader)
+        private object ReadEntityField(SnapshotReader reader)
         {
             if (!reader.ReadBoolean())
                 return Entity.Null;

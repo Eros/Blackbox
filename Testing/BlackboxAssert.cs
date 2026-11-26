@@ -2,6 +2,9 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
+using Nerdova.Blackbox.Analysis;
+using Nerdova.Blackbox.Capture;
+using Nerdova.Blackbox.Replay;
 using NUnit.Framework;
 
 namespace Nerdova.Blackbox
@@ -53,7 +56,7 @@ namespace Nerdova.Blackbox
             }
 
             yield return Blackbox.LoadScenesFor(recording.Keyframes[0].Snapshot);
-            Timeline.Exit();
+            yield return Timeline.Exit();
             Timeline.Enter(recording);
             var options = ResimulationOptions.StopAtDivergence | ResimulationOptions.CompareKeyframes;
             Timeline.Tolerance = tolerance;
@@ -70,7 +73,7 @@ namespace Nerdova.Blackbox
             if (failure != null)
                 LastDifferences = Timeline.StateDifferences.ToList();
             Blackbox.NoteFixture(recordingPath);
-            Timeline.Exit();
+            yield return Timeline.Exit();
             done(failure);
         }
 

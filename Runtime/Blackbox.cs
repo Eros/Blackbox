@@ -2,6 +2,9 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.IO;
+using Nerdova.Blackbox.Capture;
+using Nerdova.Blackbox.Core;
+using Nerdova.Blackbox.Replay;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using Object = UnityEngine.Object;
@@ -11,14 +14,13 @@ namespace Nerdova.Blackbox
     /// <summary>Entry point for captures and save states.</summary>
     public static class Blackbox
     {
-        static readonly Dictionary<string, Snapshot> SavedStates = new();
-        static readonly Dictionary<string, ISnapshotable> RegisteredSystems = new();
+        // Filter and FileNamePattern are settings: they last as long as the domain, not the play session.
 
         /// <summary>What captures record. Filtered-out state is left as it is on restore.</summary>
         public static CaptureFilter Filter { get; set; } = new();
 
         /// <summary>The save state most recently saved in this play session.</summary>
-        public static string LastStateName { get; private set; }
+        public static string LastStateName => State.LastStateName;
 
         /// <summary>Where save states are written: Captures next to Assets in the editor, persistent data in a player.</summary>
         public static string CaptureDirectory => Application.isEditor
@@ -31,12 +33,11 @@ namespace Nerdova.Blackbox
         /// </summary>
         public static string FileNamePattern { get; set; } = FileNames.DefaultPattern;
 
-        internal static string SessionId { get; private set; } = NewSessionId();
+        internal static string SessionId => State.SessionId;
 
-        internal static IReadOnlyDictionary<string, ISnapshotable> Systems => RegisteredSystems;
+        internal static IReadOnlyDictionary<string, ISnapshotable> Systems => State.RegisteredSystems;
 
-        // Module sections live for the whole domain, unlike user systems, which re-register every play session.
-        internal static Dictionary<string, ICaptureSection> Sections { get; } = new();
+        private static SessionState State => BlackboxSession.Current.BlackboxState;
 
         /// <summary>Captures the current state without saving it to disk.</summary>
         public static Snapshot Capture(string name)
@@ -59,15 +60,15 @@ namespace Nerdova.Blackbox
         {
             name ??= NextFileName(".snap");
             var snapshot = Capture(name);
-            SavedStates[name] = snapshot;
-            LastStateName = name;
+            State.SavedStates[name] = snapshot;
+            State.LastStateName = name;
             snapshot.Save(StatePath(name));
             return snapshot;
         }
 
         /// <summary>Restores a save state by name, from this session or from <see cref="CaptureDirectory"/>.</summary>
         public static Coroutine LoadState(string name, bool pause = false) =>
-            Restore(SavedStates.TryGetValue(name, out var snapshot) ? snapshot : Snapshot.Load(StatePath(name)), pause);
+            Restore(State.SavedStates.TryGetValue(name, out var snapshot) ? snapshot : Snapshot.Load(StatePath(name)), pause);
 
         /// <summary>
         /// Restores a snapshot and hands control back to normal play. Completes immediately when nothing needed loading or
@@ -108,17 +109,16 @@ namespace Nerdova.Blackbox
         /// </summary>
         public static Coroutine Replay(string path) => BlackboxRunner.Instance.StartCoroutine(ReplayRoutine(Recording.Load(ResolvePath(path)), path));
 
-        // The fixture the running test loaded and the frame it finished loading on, for failure reports.
-        internal static string LoadedFixture { get; private set; }
+        internal static string LoadedFixture => State.LoadedFixture;
 
-        internal static int LoadedOnFrame { get; private set; }
+        internal static int LoadedOnFrame => State.LoadedOnFrame;
 
-        internal static void ForgetFixture() => LoadedFixture = null;
+        internal static void ForgetFixture() => State.LoadedFixture = null;
 
         internal static void NoteFixture(string path)
         {
-            LoadedFixture = path;
-            LoadedOnFrame = Time.frameCount;
+            State.LoadedFixture = path;
+            State.LoadedOnFrame = Time.frameCount;
         }
 
         internal static string ResolvePath(string path) =>
@@ -142,7 +142,11 @@ namespace Nerdova.Blackbox
         /// The recorded frame being re-simulated right now, or -1 during normal play. Use it in a conditional breakpoint
         /// to stop on a recorded frame.
         /// </summary>
-        public static int ReplayingFrame { get; internal set; } = -1;
+        public static int ReplayingFrame
+        {
+            get => State.ReplayingFrame;
+            internal set => State.ReplayingFrame = value;
+        }
 
         // A restore from user code jumps state somewhere the recording cannot follow, so the buffer starts again; the
         // timeline restores the live state it left and keeps the buffer.
@@ -170,19 +174,9 @@ namespace Nerdova.Blackbox
         private static string NextFileName(string extension) => FileNames.Unique(CaptureDirectory, FileNames.Expand(FileNamePattern), extension);
 
         /// <summary>Includes a system outside the scene, such as a static manager, in every capture under a fixed key.</summary>
-        public static void Register(string key, ISnapshotable system) => RegisteredSystems[key] = system;
+        public static void Register(string key, ISnapshotable system) => State.RegisteredSystems[key] = system;
 
-        public static void Unregister(string key) => RegisteredSystems.Remove(key);
-
-        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        static void ResetSession()
-        {
-            SavedStates.Clear();
-            RegisteredSystems.Clear();
-            LastStateName = null;
-            ReplayingFrame = -1;
-            SessionId = NewSessionId();
-        }
+        public static void Unregister(string key) => State.RegisteredSystems.Remove(key);
 
         // Scene objects run Start on the first frame; loading before that would let Start overwrite the restored state.
         internal static void LoadStateAfterFirstFrame(string name) => BlackboxRunner.Instance.StartCoroutine(LoadAfterFirstFrame(name));
@@ -240,7 +234,7 @@ namespace Nerdova.Blackbox
             if (recording.Keyframes.Count == 0)
                 throw new InvalidOperationException($"{path} has no keyframes to start from.");
             yield return LoadScenesFor(recording.Keyframes[0].Snapshot);
-            Timeline.Exit();
+            yield return Timeline.Exit();
             Timeline.Enter(recording);
             yield return Timeline.Resimulate(recording.FirstFrame, recording.LastFrame, ResimulationOptions.ResumeAtEnd);
             NoteFixture(path);
@@ -264,6 +258,17 @@ namespace Nerdova.Blackbox
 #else
             return SceneManager.LoadSceneAsync(path, LoadSceneMode.Additive);
 #endif
+        }
+
+        internal sealed class SessionState
+        {
+            public readonly Dictionary<string, Snapshot> SavedStates = new();
+            public readonly Dictionary<string, ISnapshotable> RegisteredSystems = new();
+            public readonly string SessionId = NewSessionId();
+            public string LastStateName;
+            public int ReplayingFrame = -1;
+            public string LoadedFixture;
+            public int LoadedOnFrame;
         }
     }
 }

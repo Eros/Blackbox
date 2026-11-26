@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using Nerdova.Blackbox.Core;
 using NUnit.Framework;
 using UnityEngine;
 

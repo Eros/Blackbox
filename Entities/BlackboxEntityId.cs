@@ -1,5 +1,4 @@
 using Unity.Entities;
-using UnityEngine;
 using Hash128 = UnityEngine.Hash128;
 
 namespace Nerdova.Blackbox.Entities

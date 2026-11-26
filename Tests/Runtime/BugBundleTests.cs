@@ -2,6 +2,8 @@ using System.Collections;
 using System.IO;
 using System.IO.Compression;
 using System.Linq;
+using Nerdova.Blackbox.Capture;
+using Nerdova.Blackbox.Replay;
 using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.TestTools;
