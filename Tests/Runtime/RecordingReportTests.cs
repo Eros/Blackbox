@@ -37,6 +37,13 @@ namespace Nerdova.Blackbox.Tests
             StringAssert.Contains("## Possible issues", markdown);
             StringAssert.Contains("| Average frame time |", markdown);
             StringAssert.Contains("**Likely source:**", markdown);
+
+            var csv = report.ToCsv();
+            StringAssert.StartsWith("kind,name,unit,recording,seconds,value", csv);
+            StringAssert.Contains("metric,Average frame time,ms,B,,32", csv);
+            StringAssert.Contains("series,Frame time,ms,A,", csv);
+            StringAssert.Contains("\"series\": [", report.ToJson());
+            Assert.AreEqual(100, report.FrameTimeHistogram.A.Sum(), "every frame lands in a bin");
         }
 
         [Test]

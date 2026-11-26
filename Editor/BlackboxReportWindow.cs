@@ -15,6 +15,9 @@ namespace Nerdova.Blackbox.Editor
         private static readonly Color HighColor = new(1f, 0.35f, 0.3f);
         private static readonly Color MediumColor = new(1f, 0.75f, 0.25f);
         private static readonly Color LowColor = new(0.6f, 0.75f, 0.9f);
+        private static readonly Color ColorA = new(0.35f, 0.62f, 1f);
+        private static readonly Color ColorB = new(1f, 0.6f, 0.25f);
+        private static readonly Color GraphBackground = new(0f, 0f, 0f, 0.18f);
 
         [SerializeField] private string _pathA;
         [SerializeField] private string _pathB;
@@ -29,6 +32,13 @@ namespace Nerdova.Blackbox.Editor
         [MenuItem("Window/Blackbox/Compare Recordings")]
         [MenuItem("Tools/Blackbox/Compare Recordings", false, 12)]
         internal static void Open() => GetWindow<BlackboxReportWindow>("Blackbox Report");
+
+        internal static void OpenWith(string pathA)
+        {
+            var window = GetWindow<BlackboxReportWindow>("Blackbox Report");
+            window._pathA = pathA;
+            window._report = null;
+        }
 
         private void OnGUI()
         {
@@ -64,7 +74,11 @@ namespace Nerdova.Blackbox.Editor
                 using (new EditorGUI.DisabledScope(_report == null))
                 {
                     if (GUILayout.Button("Export Markdown...", GUILayout.Height(24f)))
-                        Export();
+                        Export("md", report => report.ToMarkdown());
+                    if (GUILayout.Button("CSV...", GUILayout.Height(24f), GUILayout.Width(60f)))
+                        Export("csv", report => report.ToCsv());
+                    if (GUILayout.Button("JSON...", GUILayout.Height(24f), GUILayout.Width(60f)))
+                        Export("json", report => report.ToJson());
                 }
             }
 
@@ -121,13 +135,13 @@ namespace Nerdova.Blackbox.Editor
 
         private static string NameOf(string path) => path == LiveBuffer ? $"Live buffer ({DateTime.Now:HH:mm:ss})" : Path.GetFileName(path);
 
-        private void Export()
+        private void Export(string extension, Func<RecordingReport, string> write)
         {
             var name = $"report-{Path.GetFileNameWithoutExtension(_report.NameA)}-vs-{Path.GetFileNameWithoutExtension(_report.NameB)}";
-            var path = EditorUtility.SaveFilePanel("Export report", Blackbox.CaptureDirectory, FileNames.Expand(name), "md");
+            var path = EditorUtility.SaveFilePanel("Export report", Blackbox.CaptureDirectory, FileNames.Expand(name), extension);
             if (string.IsNullOrEmpty(path))
                 return;
-            File.WriteAllText(path, _report.ToMarkdown());
+            File.WriteAllText(path, write(_report));
             Debug.Log($"Blackbox wrote the report to {path}");
             EditorUtility.RevealInFinder(path);
         }
@@ -153,6 +167,10 @@ namespace Nerdova.Blackbox.Editor
 
             Header("Metrics");
             DrawMetrics(report.Metrics);
+            EditorGUILayout.Space();
+
+            Header("Graphs");
+            DrawGraphs(report);
             EditorGUILayout.Space();
 
             Header($"State changes ({report.Changes.Count + report.MoreChanges})");
@@ -236,6 +254,77 @@ namespace Nerdova.Blackbox.Editor
 
             if (report.MoreChanges > 0)
                 EditorGUILayout.LabelField($"...and {report.MoreChanges} more changed fields.", EditorStyles.miniLabel);
+        }
+
+        private static void DrawGraphs(RecordingReport report)
+        {
+            using (new EditorGUILayout.HorizontalScope())
+            {
+                Swatch(ColorA, "A");
+                Swatch(ColorB, "B");
+                GUILayout.FlexibleSpace();
+            }
+
+            foreach (var series in report.Series)
+                DrawLineGraph(series);
+            DrawHistogram(report.FrameTimeHistogram);
+        }
+
+        private static void Swatch(Color color, string label)
+        {
+            var rect = GUILayoutUtility.GetRect(12f, 12f, GUILayout.Width(12f));
+            EditorGUI.DrawRect(new Rect(rect.x, rect.y + 2f, 10f, 10f), color);
+            GUILayout.Label(label, GUILayout.Width(20f));
+        }
+
+        private static void DrawLineGraph(MetricSeries series)
+        {
+            var points = series.A.Concat(series.B).ToList();
+            if (points.Count < 2)
+                return;
+
+            EditorGUILayout.LabelField(series.Unit.Length > 0 ? $"{series.Name} ({series.Unit})" : series.Name, EditorStyles.miniBoldLabel);
+            var rect = GUILayoutUtility.GetRect(0f, 110f, GUILayout.ExpandWidth(true));
+            EditorGUI.DrawRect(rect, GraphBackground);
+            var minX = points.Min(point => point.x);
+            var maxX = Mathf.Max(minX + 0.001f, points.Max(point => point.x));
+            var maxY = Mathf.Max(0.001f, points.Max(point => point.y));
+            GUI.Label(new Rect(rect.x + 4f, rect.y + 2f, 120f, 16f), maxY.ToString("0.##"), EditorStyles.miniLabel);
+            GUI.Label(new Rect(rect.x + 4f, rect.yMax - 16f, 120f, 16f), $"{minX:0.0} s", EditorStyles.miniLabel);
+            GUI.Label(new Rect(rect.xMax - 64f, rect.yMax - 16f, 60f, 16f), $"{maxX:0.0} s", EditorStyles.miniLabel);
+            if (Event.current.type != EventType.Repaint)
+                return;
+
+            Vector3 ToScreen(Vector2 point) => new(rect.x + (point.x - minX) / (maxX - minX) * rect.width, rect.yMax - point.y / maxY * (rect.height - 18f) - 2f);
+            Handles.color = ColorA;
+            Handles.DrawAAPolyLine(2f, series.A.Select(ToScreen).ToArray());
+            Handles.color = ColorB;
+            Handles.DrawAAPolyLine(2f, series.B.Select(ToScreen).ToArray());
+        }
+
+        private static void DrawHistogram((float BinWidth, int[] A, int[] B) histogram)
+        {
+            if (histogram.A == null)
+                return;
+
+            EditorGUILayout.LabelField("Frame time distribution (share of frames per bin)", EditorStyles.miniBoldLabel);
+            var rect = GUILayoutUtility.GetRect(0f, 90f, GUILayout.ExpandWidth(true));
+            EditorGUI.DrawRect(rect, GraphBackground);
+            var totalA = Mathf.Max(1, histogram.A.Sum());
+            var totalB = Mathf.Max(1, histogram.B.Sum());
+            var bins = histogram.A.Length;
+            var tallest = Enumerable.Range(0, bins).Max(i => Mathf.Max((float)histogram.A[i] / totalA, (float)histogram.B[i] / totalB));
+            var binWidth = rect.width / bins;
+            for (var i = 0; i < bins; i++)
+            {
+                var heightA = (float)histogram.A[i] / totalA / tallest * (rect.height - 16f);
+                var heightB = (float)histogram.B[i] / totalB / tallest * (rect.height - 16f);
+                EditorGUI.DrawRect(new Rect(rect.x + i * binWidth + 1f, rect.yMax - 14f - heightA, binWidth / 2f - 1f, heightA), ColorA);
+                EditorGUI.DrawRect(new Rect(rect.x + i * binWidth + binWidth / 2f, rect.yMax - 14f - heightB, binWidth / 2f - 1f, heightB), ColorB);
+            }
+
+            GUI.Label(new Rect(rect.x + 2f, rect.yMax - 14f, 60f, 14f), "0 ms", EditorStyles.miniLabel);
+            GUI.Label(new Rect(rect.xMax - 90f, rect.yMax - 14f, 88f, 14f), $"{histogram.BinWidth * bins:0.#}+ ms", EditorStyles.miniLabel);
         }
 
         private bool IsExpanded(string key, bool fallback) => _expanded.TryGetValue(key, out var expanded) ? expanded : fallback;

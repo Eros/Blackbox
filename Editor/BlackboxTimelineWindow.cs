@@ -29,6 +29,9 @@ namespace Nerdova.Blackbox.Editor
         private double _playClock;
         private string _hoveredMarker;
         private bool _dragging;
+        private bool _findingDivergence;
+        private (int From, int To)? _divergenceRun;
+        private Vector2 _divergenceScroll;
 
         private enum Mode
         {
@@ -82,6 +85,8 @@ namespace Nerdova.Blackbox.Editor
 
             if (_playing && Timeline.Active && !Timeline.Resimulating)
                 AdvancePlayback(elapsed);
+            if (_findingDivergence && !Timeline.Resimulating)
+                FinishDivergenceSearch();
             Repaint();
         }
 
@@ -156,6 +161,13 @@ namespace Nerdova.Blackbox.Editor
                 {
                     if (GUILayout.Button("Load...", EditorStyles.toolbarButton))
                         LoadRecording();
+                }
+
+                using (new EditorGUI.DisabledScope(!Application.isPlaying || Recording.Frames.Count == 0 || _mode != Mode.Resimulate || Timeline.Resimulating))
+                {
+                    var tooltip = "Re-simulate from the shown frame's keyframe and stop at the first frame where a path or a captured field differs from the recording.";
+                    if (GUILayout.Button(new GUIContent("Find Divergence", tooltip), EditorStyles.toolbarButton))
+                        FindDivergence();
                 }
 
                 if (Timeline.Active)
@@ -299,10 +311,72 @@ namespace Nerdova.Blackbox.Editor
 
             if (recording.Coverage.Entries.Count > 0)
                 EditorGUILayout.LabelField($"Keyframe coverage gaps: {recording.Coverage.Entries.Count} (see the Console after a capture)", EditorStyles.miniLabel);
+
+            DrawDivergence();
+        }
+
+        private void DrawDivergence()
+        {
+            if (_divergenceRun is not { } run || !Timeline.Active)
+                return;
+
+            EditorGUILayout.Space(4f);
+            if (_findingDivergence)
+            {
+                EditorGUILayout.LabelField($"Looking for divergence from frame {run.From}...", EditorStyles.miniBoldLabel);
+                return;
+            }
+
+            if (!Timeline.Diverged)
+            {
+                EditorGUILayout.LabelField($"No divergence from frame {run.From} to {run.To}: every path and captured field matches the recording.", EditorStyles.miniBoldLabel);
+                return;
+            }
+
+            EditorGUILayout.LabelField($"Diverged at frame {Timeline.Frame}. The objects that left their paths are selected.", EditorStyles.miniBoldLabel);
+            _divergenceScroll = EditorGUILayout.BeginScrollView(_divergenceScroll, GUILayout.MaxHeight(140f));
+            foreach (var (_, name, distance) in Timeline.DriftedObjects.Take(20))
+                EditorGUILayout.LabelField(float.IsInfinity(distance) ? $"{name} is missing" : $"{name} is {distance:0.000} off its recorded path", EditorStyles.miniLabel);
+            if (Timeline.FirstStateDifferenceFrame >= 0)
+            {
+                EditorGUILayout.LabelField($"Captured fields that differ at the keyframe on frame {Timeline.FirstStateDifferenceFrame}:", EditorStyles.miniBoldLabel);
+                foreach (var difference in Timeline.StateDifferences.Take(40))
+                    EditorGUILayout.LabelField(difference.ToString(), EditorStyles.miniLabel);
+            }
+
+            EditorGUILayout.EndScrollView();
+        }
+
+        private void FindDivergence()
+        {
+            var recording = Recording;
+            var from = Timeline.Active ? Timeline.Frame : recording.FirstFrame;
+            if (!Timeline.Active)
+                Timeline.Enter();
+            _playing = false;
+            _findingDivergence = true;
+            _divergenceRun = (from, recording.LastFrame);
+            EditorApplication.isPaused = false;
+            Timeline.Resimulate(from, recording.LastFrame,
+                ResimulationOptions.PauseAtEnd | ResimulationOptions.StopAtDivergence | ResimulationOptions.CompareKeyframes);
+        }
+
+        private void FinishDivergenceSearch()
+        {
+            _findingDivergence = false;
+            if (!Timeline.Diverged)
+                return;
+            var keys = new HashSet<Hash128>(Timeline.DriftedObjects.Select(drift => drift.Key));
+            var drifted = SnapshotId.Active.Where(id => keys.Contains(id.Key)).Select(id => (UnityEngine.Object)id.gameObject).ToArray();
+            if (drifted.Length == 0)
+                return;
+            Selection.objects = drifted;
+            EditorGUIUtility.PingObject(drifted[0]);
         }
 
         private void GoTo(int frame)
         {
+            _divergenceRun = null;
             var recording = Recording;
             frame = Mathf.Clamp(frame, recording.FirstFrame, recording.LastFrame);
             if (!Timeline.Active)
@@ -329,6 +403,14 @@ namespace Nerdova.Blackbox.Editor
                 GoTo(Recording.FirstFrame);
             _playing = !_playing;
             _playClock = 0;
+        }
+
+        internal static void OpenRecording(string path)
+        {
+            var window = GetWindow<BlackboxTimelineWindow>("Blackbox Timeline");
+            Timeline.Exit();
+            Timeline.Enter(Recording.Load(path));
+            window.GoTo(Timeline.Recording.FirstFrame);
         }
 
         private void LoadRecording()

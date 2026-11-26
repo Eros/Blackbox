@@ -90,6 +90,9 @@ namespace Nerdova.Blackbox.Editor
                     if (GUILayout.Button($"Save Last {Recorder.BufferSeconds:0} s"))
                         BlackboxMenu.SaveRecording();
                 }
+
+                if (GUILayout.Button(new GUIContent("Save Bug Bundle", "Recording, current state, logs, build details and a screenshot in one file (F8)")))
+                    BugBundleWindow.SaveFromEditor();
             }
 
             using (new EditorGUI.DisabledScope(Application.isPlaying || LatestState == null))

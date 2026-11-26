@@ -1,4 +1,5 @@
 using System.Collections;
+using System.Collections.Generic;
 using System.IO;
 using NUnit.Framework;
 using UnityEngine;
@@ -51,6 +52,18 @@ namespace Nerdova.Blackbox.Tests
 
             StringAssert.Contains("in 1 value", failure, "a change inside the tolerance is not a difference");
             StringAssert.Contains("Walker.hits: expected 0, was 7", failure);
+        }
+
+        [Test]
+        public void TestReportListsEachFailureWithItsFixtureAndValues()
+        {
+            var failure = new BlackboxTestReporter.Failure("Game.EnemyTests.Dies", "Captures/enemy.snap", 120, "Expected null",
+                new List<ValueDifference> { new("Enemy", "Enemy.health", "0", "-1.7") });
+
+            var markdown = BlackboxTestReporter.ToMarkdown(new[] { failure }, new System.DateTime(2026, 11, 26, 19, 0, 0));
+
+            StringAssert.Contains("| `Game.EnemyTests.Dies` | `Captures/enemy.snap` | 120 frames |", markdown);
+            StringAssert.Contains("| Enemy | `Enemy.health` | `0` | `-1.7` |", markdown);
         }
 
         private Walker Spawn()

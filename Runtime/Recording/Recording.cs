@@ -15,7 +15,7 @@ namespace Nerdova.Blackbox
 
     internal readonly struct FrameRecord
     {
-        public FrameRecord(int number, float unscaledDeltaTime, float deltaTime, float timeScale, double time, int poseStart, int poseCount)
+        public FrameRecord(int number, float unscaledDeltaTime, float deltaTime, float timeScale, double time, int poseStart, int poseCount, int fixedSteps = -1)
         {
             Number = number;
             UnscaledDeltaTime = unscaledDeltaTime;
@@ -24,6 +24,7 @@ namespace Nerdova.Blackbox
             Time = time;
             PoseStart = poseStart;
             PoseCount = poseCount;
+            FixedSteps = fixedSteps;
         }
 
         public int Number { get; }
@@ -40,7 +41,10 @@ namespace Nerdova.Blackbox
 
         public int PoseCount { get; }
 
-        public FrameRecord WithPoseStart(int poseStart) => new(Number, UnscaledDeltaTime, DeltaTime, TimeScale, Time, poseStart, PoseCount);
+        // FixedUpdate steps the frame ran, or -1 when unknown, so re-simulation can run physics on the same frames.
+        public int FixedSteps { get; }
+
+        public FrameRecord WithPoseStart(int poseStart) => new(Number, UnscaledDeltaTime, DeltaTime, TimeScale, Time, poseStart, PoseCount, FixedSteps);
     }
 
     internal readonly struct PoseRecord
@@ -99,15 +103,20 @@ namespace Nerdova.Blackbox
 
     internal sealed class KeyframeRecord
     {
-        public KeyframeRecord(int frame, Snapshot snapshot)
+        public KeyframeRecord(int frame, Snapshot snapshot, double fixedPhase = double.NaN)
         {
             Frame = frame;
             Snapshot = snapshot;
+            FixedPhase = fixedPhase;
         }
 
         public int Frame { get; }
 
         public Snapshot Snapshot { get; }
+
+        // Game time minus fixed time when the keyframe was captured, so re-simulation can run physics steps on the same
+        // frames as live play. NaN for recordings made before it was stored.
+        public double FixedPhase { get; }
     }
 
     // A rolling window of play: a keyframe (full capture) every few frames, plus per frame the time trace, the pose of
@@ -115,8 +124,10 @@ namespace Nerdova.Blackbox
     internal sealed class Recording
     {
         private const int Magic = 0x43524242;
-        // Version 2 writes track keys as 16 raw bytes; version 1 wrote them as hex text.
-        private const int Version = 2;
+        // Version 3 adds each frame's fixed-step count, each keyframe's fixed-step phase, and module traces such as input
+        // after the coverage report. Version 2 writes track keys as 16 raw
+        // bytes; version 1 wrote them as hex text.
+        private const int Version = 3;
 
         public List<FrameRecord> Frames { get; } = new();
 
@@ -129,6 +140,9 @@ namespace Nerdova.Blackbox
         public List<Marker> Markers { get; } = new();
 
         public CoverageReport Coverage { get; set; } = new();
+
+        // Module traces loaded with a recording file. The recorder's own buffer keeps its traces in Recorder.Traces.
+        public List<IFrameTrace> Traces { get; } = new();
 
         public int FirstFrame => Frames.Count > 0 ? Frames[0].Number : 0;
 
@@ -191,7 +205,7 @@ namespace Nerdova.Blackbox
             Markers.RemoveAll(marker => marker.Frame > frame);
         }
 
-        public void Save(string path)
+        public void Save(string path, IReadOnlyList<IFrameTrace> traces)
         {
             var directory = Path.GetDirectoryName(path);
             if (!string.IsNullOrEmpty(directory))
@@ -208,6 +222,7 @@ namespace Nerdova.Blackbox
                 writer.Write(keyframe.Snapshot.Name);
                 writer.Write(keyframe.Snapshot.Data.Length);
                 writer.Write(keyframe.Snapshot.Data);
+                writer.Write(keyframe.FixedPhase);
             }
 
             writer.Write(Frames.Count);
@@ -220,6 +235,7 @@ namespace Nerdova.Blackbox
                 writer.Write(frame.Time);
                 writer.Write(frame.PoseStart);
                 writer.Write(frame.PoseCount);
+                writer.Write((short)frame.FixedSteps);
             }
 
             writer.Write(Poses.Count);
@@ -249,6 +265,15 @@ namespace Nerdova.Blackbox
             }
 
             Coverage.Write(writer);
+
+            writer.Write(traces.Count);
+            foreach (var trace in traces)
+            {
+                writer.Write(trace.Key);
+                var start = writer.BeginBlock();
+                trace.Write(writer);
+                writer.EndBlock(start);
+            }
         }
 
         public static Recording Load(string path)
@@ -269,12 +294,14 @@ namespace Nerdova.Blackbox
                 var frame = reader.ReadInt32();
                 var name = reader.ReadString();
                 var data = reader.ReadBytes(reader.ReadInt32());
-                recording.Keyframes.Add(new KeyframeRecord(frame, new Snapshot(name, data, new CoverageReport())));
+                var phase = version >= 3 ? reader.ReadDouble() : double.NaN;
+                recording.Keyframes.Add(new KeyframeRecord(frame, new Snapshot(name, data, new CoverageReport()), phase));
             }
 
             var frameCount = reader.ReadInt32();
             for (var i = 0; i < frameCount; i++)
-                recording.Frames.Add(new FrameRecord(reader.ReadInt32(), reader.ReadSingle(), reader.ReadSingle(), reader.ReadSingle(), reader.ReadDouble(), reader.ReadInt32(), reader.ReadInt32()));
+                recording.Frames.Add(new FrameRecord(reader.ReadInt32(), reader.ReadSingle(), reader.ReadSingle(), reader.ReadSingle(), reader.ReadDouble(),
+                    reader.ReadInt32(), reader.ReadInt32(), version >= 3 ? reader.ReadInt16() : -1));
 
             var poseCount = reader.ReadInt32();
             for (var i = 0; i < poseCount; i++)
@@ -289,6 +316,23 @@ namespace Nerdova.Blackbox
                 recording.Markers.Add(new Marker(reader.ReadInt32(), (MarkerKind)reader.ReadByte(), reader.ReadString()));
 
             recording.Coverage = CoverageReport.Read(reader);
+            if (version < 3)
+                return recording;
+
+            var traceCount = reader.ReadInt32();
+            for (var i = 0; i < traceCount; i++)
+            {
+                var key = reader.ReadString();
+                var length = reader.ReadInt32();
+                var end = reader.Position + length;
+                var module = Recorder.Traces.Find(trace => trace.Key == key);
+                if (module != null)
+                    recording.Traces.Add(module.Read(reader));
+                else
+                    recording.Coverage.Add(key, "trace recorded, but its module is not installed; replays without it");
+                reader.Position = end;
+            }
+
             return recording;
         }
     }

@@ -4,6 +4,9 @@ namespace Nerdova.Blackbox
     // during re-simulation. Frame numbers are the recorder's; traces follow its trims and truncations.
     internal interface IFrameTrace
     {
+        // Names the trace in recording files, so a file only replays traces whose module is installed.
+        string Key { get; }
+
         long MemoryBytes { get; }
 
         void Clear();
@@ -24,5 +27,10 @@ namespace Nerdova.Blackbox
         void PlayFrame(int frame);
 
         void EndResimulation();
+
+        void Write(SnapshotWriter writer);
+
+        // Returns a new trace holding the saved data, which a loaded recording replays without touching the live one.
+        IFrameTrace Read(SnapshotReader reader);
     }
 }

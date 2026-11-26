@@ -24,6 +24,8 @@ namespace Nerdova.Blackbox.InputSystem
         private InputSettings.EditorInputBehaviorInPlayMode _editorBehaviour;
 #endif
 
+        public string Key => "InputSystem";
+
         public long MemoryBytes
         {
             get
@@ -137,6 +139,43 @@ namespace Nerdova.Blackbox.InputSystem
 #if UNITY_EDITOR
             UnityEngine.InputSystem.InputSystem.settings.editorInputBehaviorInPlayMode = _editorBehaviour;
 #endif
+        }
+
+        public void Write(SnapshotWriter writer)
+        {
+            writer.Write(_frames.Count);
+            foreach (var span in _frames)
+            {
+                writer.Write(span.Frame);
+                writer.Write(span.Start);
+                writer.Write(span.Length);
+            }
+
+            writer.Write(_length);
+            writer.Write(_events, 0, _length);
+            writer.Write(_keyframeStates.Count);
+            foreach (var (frame, states) in _keyframeStates)
+            {
+                writer.Write(frame);
+                writer.Write(states.Length);
+                writer.Write(states);
+            }
+        }
+
+        // Device ids in the events are the recording session's; replaying in another session needs the same devices.
+        public IFrameTrace Read(SnapshotReader reader)
+        {
+            var trace = new InputTrace();
+            var frameCount = reader.ReadInt32();
+            for (var i = 0; i < frameCount; i++)
+                trace._frames.Add(new FrameSpan(reader.ReadInt32(), reader.ReadInt32(), reader.ReadInt32()));
+            trace._length = reader.ReadInt32();
+            trace._events = reader.ReadBytes(trace._length);
+            trace._frameStart = trace._length;
+            var keyframeCount = reader.ReadInt32();
+            for (var i = 0; i < keyframeCount; i++)
+                trace._keyframeStates.Add((reader.ReadInt32(), reader.ReadBytes(reader.ReadInt32())));
+            return trace;
         }
 
         private void OnEvent(InputEventPtr eventPtr, InputDevice device)

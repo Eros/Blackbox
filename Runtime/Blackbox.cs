@@ -79,7 +79,7 @@ namespace Nerdova.Blackbox
         /// Loads a .snap file as a test fixture: loads its scenes, lets their objects run Start, then restores it. Relative
         /// paths are resolved from the project folder in the editor, so "Captures/bug.snap" works in tests.
         /// </summary>
-        public static Coroutine Load(string path) => BlackboxRunner.Instance.StartCoroutine(LoadRoutine(Snapshot.Load(ResolvePath(path))));
+        public static Coroutine Load(string path) => BlackboxRunner.Instance.StartCoroutine(LoadRoutine(Snapshot.Load(ResolvePath(path)), path));
 
         /// <summary>
         /// Runs frames for a test. Each frame advances game time by <paramref name="deltaTime"/> (default 1/60 s) so the
@@ -101,6 +101,26 @@ namespace Nerdova.Blackbox
             }
         }
 
+        /// <summary>
+        /// Re-simulates a .bbrec recording from its first keyframe with its recorded frame times and input, then leaves the
+        /// game running from its last frame. Yield on it in a test. Recorded input replays on the devices it came from, so
+        /// tests should add the same devices first.
+        /// </summary>
+        public static Coroutine Replay(string path) => BlackboxRunner.Instance.StartCoroutine(ReplayRoutine(Recording.Load(ResolvePath(path)), path));
+
+        // The fixture the running test loaded and the frame it finished loading on, for failure reports.
+        internal static string LoadedFixture { get; private set; }
+
+        internal static int LoadedOnFrame { get; private set; }
+
+        internal static void ForgetFixture() => LoadedFixture = null;
+
+        internal static void NoteFixture(string path)
+        {
+            LoadedFixture = path;
+            LoadedOnFrame = Time.frameCount;
+        }
+
         internal static string ResolvePath(string path) =>
             Path.IsPathRooted(path) ? path : Path.Combine(Path.GetDirectoryName(Application.dataPath) ?? string.Empty, path);
 
@@ -114,7 +134,7 @@ namespace Nerdova.Blackbox
         public static string SaveRecording(string name = null)
         {
             var path = Path.Combine(CaptureDirectory, (name ?? NextFileName(".bbrec")) + ".bbrec");
-            Recorder.Current.Save(path);
+            Recorder.Current.Save(path, Recorder.Traces);
             return path;
         }
 
@@ -207,15 +227,34 @@ namespace Nerdova.Blackbox
                 Debug.Break();
         }
 
-        // Objects in a scene loaded here would run Start a frame later and overwrite the restored state, so Start runs first.
-        static IEnumerator LoadRoutine(Snapshot snapshot)
+        static IEnumerator LoadRoutine(Snapshot snapshot, string path)
+        {
+            yield return LoadScenesFor(snapshot);
+            yield return Restore(snapshot);
+            NoteFixture(path);
+            Debug.Log($"Blackbox loaded the fixture {path}");
+        }
+
+        static IEnumerator ReplayRoutine(Recording recording, string path)
+        {
+            if (recording.Keyframes.Count == 0)
+                throw new InvalidOperationException($"{path} has no keyframes to start from.");
+            yield return LoadScenesFor(recording.Keyframes[0].Snapshot);
+            Timeline.Exit();
+            Timeline.Enter(recording);
+            yield return Timeline.Resimulate(recording.FirstFrame, recording.LastFrame, ResimulationOptions.ResumeAtEnd);
+            NoteFixture(path);
+            Debug.Log($"Blackbox replayed {path} ({recording.Frames.Count} frames)");
+        }
+
+        // Objects in a scene loaded here run Start a frame later, which would overwrite restored state, so Start runs first.
+        internal static IEnumerator LoadScenesFor(Snapshot snapshot)
         {
             var missing = SnapshotRestore.MissingScenePaths(snapshot);
-            foreach (var path in missing)
-                yield return LoadScene(path);
+            foreach (var scene in missing)
+                yield return LoadScene(scene);
             if (missing.Count > 0)
                 yield return null;
-            yield return Restore(snapshot);
         }
 
         static AsyncOperation LoadScene(string path)

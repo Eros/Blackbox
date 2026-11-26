@@ -73,5 +73,38 @@ namespace Nerdova.Blackbox.InputSystem.Tests
             Assert.AreEqual(-1, Timeline.FirstDriftFrame, $"the mover follows the recorded input (max drift {Timeline.MaxDrift})");
             Assert.AreEqual(2, mover.presses, "presses after the keyframe are replayed, earlier ones come from the keyframe");
         }
+
+        [UnityTest]
+        public IEnumerator SavedRecordingReplaysItsInput()
+        {
+            _mover = new GameObject("Mover", typeof(SnapshotId), typeof(KeyMover));
+            var mover = _mover.GetComponent<KeyMover>();
+            yield return null;
+            Recorder.Clear();
+            for (var frame = 0; frame < 45; frame++)
+            {
+                if (frame is 5 or 33)
+                    UnityEngine.InputSystem.InputSystem.QueueStateEvent(_keyboard, new KeyboardState(Key.Space));
+                if (frame is 27 or 38)
+                    UnityEngine.InputSystem.InputSystem.QueueStateEvent(_keyboard, new KeyboardState());
+                yield return null;
+            }
+
+            var file = Blackbox.SaveRecording("test-input-replay");
+            var position = mover.transform.position;
+            Recorder.Enabled = false;
+            mover.presses = 0;
+            mover.transform.position = Vector3.zero;
+            try
+            {
+                yield return Blackbox.Replay(file);
+                Assert.AreEqual(2, mover.presses, "both presses come back from the input saved in the file");
+                Assert.That(Vector3.Distance(position, mover.transform.position), Is.LessThan(0.0001f), "the held key moves the mover as far as it moved live");
+            }
+            finally
+            {
+                System.IO.File.Delete(file);
+            }
+        }
     }
 }

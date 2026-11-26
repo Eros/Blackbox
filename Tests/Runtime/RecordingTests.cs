@@ -66,10 +66,11 @@ namespace Nerdova.Blackbox.Tests
             var pose = recording.Poses.Skip(record.PoseStart).Take(record.PoseCount).Single(candidate => recording.Tracks[candidate.Track].Name == "Bug");
             Assert.AreEqual(pose.Position, _bug.transform.position, "playback shows the recorded pose");
 
-            Timeline.Resimulate(recording.KeyframeAtOrBefore(marker.Frame).Frame, false);
-            Assert.IsTrue(Timeline.CanResume, "a keyframe restored this frame can be resumed from");
-            yield return null;
-            Assert.IsFalse(Timeline.CanResume, "after a live frame it can no longer be resumed from");
+            // The shown state is at least three frames before the countdown fires, so the two arming frames cannot fire it,
+            // and the restored first keyframe is long before it.
+            var first = recording.Keyframes[0].Frame;
+            yield return Timeline.Resimulate(first, first, ResimulationOptions.ResumeAtEnd);
+            Assert.IsFalse(Timeline.Active, "a restored keyframe is resumed from in the frame it lands on");
         }
 
         [UnityTest]
@@ -93,6 +94,35 @@ namespace Nerdova.Blackbox.Tests
             yield return Timeline.Resimulate(recording.LastFrame, false);
 
             Assert.AreEqual(-1, Timeline.FirstDriftFrame, $"a frame Unity capped at maximumDeltaTime replays capped too (max drift {Timeline.MaxDrift})");
+        }
+
+        [UnityTest]
+        public IEnumerator DivergenceIsFoundInPathsAndInCapturedFields()
+        {
+            Drifter.Speed = 1f;
+            Drifter.TickStep = 1;
+            _bug = new GameObject("Drifter", typeof(SnapshotId), typeof(Drifter));
+            yield return null;
+            Recorder.Clear();
+            for (var i = 0; i < 25; i++)
+                yield return null;
+            _file = Blackbox.SaveRecording("test-divergence");
+            Recorder.Enabled = false;
+
+            string failure = "not run";
+            yield return BlackboxAssert.Divergence(_file, -1, message => failure = message);
+            Assert.IsNull(failure, "unchanged code re-simulates the recording exactly");
+
+            Drifter.TickStep = 2;
+            yield return BlackboxAssert.Divergence(_file, -1, message => failure = message);
+            StringAssert.Contains("Drifter Drifter.ticks: expected", failure, "a field that changes without moving anything is found at the next keyframe");
+
+            Drifter.TickStep = 1;
+            Drifter.Speed = 2f;
+            yield return BlackboxAssert.Divergence(_file, -1, message => failure = message);
+            StringAssert.Contains("Drifter is", failure);
+            StringAssert.Contains("off its recorded path", failure);
+            Drifter.Speed = 1f;
         }
 
         [UnityTest]

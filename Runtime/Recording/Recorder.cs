@@ -15,6 +15,7 @@ namespace Nerdova.Blackbox
     {
         private static readonly Dictionary<SnapshotId, int> TrackIndices = new();
         private static int _framesSinceKeyframe;
+        private static int _fixedSteps;
         private static double _lastKeyframeTime;
         private static bool _keyframeDue;
         private static double _averageTicks;
@@ -81,11 +82,16 @@ namespace Nerdova.Blackbox
             var loop = PlayerLoop.GetCurrentPlayerLoop();
             for (var i = 0; i < loop.subSystemList.Length; i++)
             {
-                if (loop.subSystemList[i].type != typeof(PostLateUpdate))
+                var phase = loop.subSystemList[i].type;
+                if (phase != typeof(PostLateUpdate) && phase != typeof(FixedUpdate))
                     continue;
                 var systems = new List<PlayerLoopSystem>(loop.subSystemList[i].subSystemList);
                 systems.RemoveAll(system => system.type == typeof(Recorder));
-                systems.Add(new PlayerLoopSystem { type = typeof(Recorder), updateDelegate = RecordFrame });
+                var system = new PlayerLoopSystem { type = typeof(Recorder), updateDelegate = phase == typeof(FixedUpdate) ? CountFixedStep : RecordFrame };
+                if (phase == typeof(FixedUpdate))
+                    systems.Insert(0, system);
+                else
+                    systems.Add(system);
                 loop.subSystemList[i].subSystemList = systems.ToArray();
             }
 
@@ -123,8 +129,12 @@ namespace Nerdova.Blackbox
             Suspended = false;
         }
 
+        private static void CountFixedStep() => _fixedSteps++;
+
         private static void RecordFrame()
         {
+            var fixedSteps = _fixedSteps;
+            _fixedSteps = 0;
             Timeline.OnEndOfFrame();
             if (!Enabled || Suspended || !Application.isPlaying)
                 return;
@@ -141,7 +151,7 @@ namespace Nerdova.Blackbox
                 recording.Poses.Add(new PoseRecord(track, position, rotation));
             }
 
-            recording.Frames.Add(new FrameRecord(frame, Time.unscaledDeltaTime, Time.deltaTime, Time.timeScale, Time.unscaledTimeAsDouble, poseStart, recording.Poses.Count - poseStart));
+            recording.Frames.Add(new FrameRecord(frame, Time.unscaledDeltaTime, Time.deltaTime, Time.timeScale, Time.unscaledTimeAsDouble, poseStart, recording.Poses.Count - poseStart, fixedSteps));
             foreach (var trace in Traces)
                 trace.RecordFrame(frame);
 
@@ -162,7 +172,7 @@ namespace Nerdova.Blackbox
             LastKeyframeMs = (Stopwatch.GetTimestamp() - start) * 1000.0 / Stopwatch.Frequency;
             if (recording.Keyframes.Count == 0)
                 recording.Coverage = snapshot.Coverage;
-            recording.Keyframes.Add(new KeyframeRecord(frame, snapshot));
+            recording.Keyframes.Add(new KeyframeRecord(frame, snapshot, Time.timeAsDouble - Time.fixedTimeAsDouble));
             foreach (var trace in Traces)
                 trace.RecordKeyframe(frame);
             _framesSinceKeyframe = 0;

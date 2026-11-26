@@ -225,7 +225,7 @@ namespace Nerdova.Blackbox
             {
                 case SerializerKind.Transform:
                     AddVector("localPosition", _reader.ReadVector3());
-                    AddVector("localRotation", _reader.ReadQuaternion().eulerAngles);
+                    AddRotation("localRotation", _reader.ReadQuaternion());
                     AddVector("localScale", _reader.ReadVector3());
                     if (!_reader.ReadBoolean())
                         return;
@@ -237,7 +237,7 @@ namespace Nerdova.Blackbox
                     break;
                 case SerializerKind.Rigidbody:
                     AddVector("position", _reader.ReadVector3());
-                    AddVector("rotation", _reader.ReadQuaternion().eulerAngles);
+                    AddRotation("rotation", _reader.ReadQuaternion());
                     AddVector("linearVelocity", _reader.ReadVector3());
                     AddVector("angularVelocity", _reader.ReadVector3());
                     Add("isKinematic", Bool(_reader.ReadBoolean()), null, false);
@@ -338,7 +338,7 @@ namespace Nerdova.Blackbox
                 case ValueKind.Vector2: AddVector(path, _reader.ReadVector2()); break;
                 case ValueKind.Vector3: AddVector(path, _reader.ReadVector3()); break;
                 case ValueKind.Vector4: AddVector(path, _reader.ReadVector4()); break;
-                case ValueKind.Quaternion: AddVector(path, _reader.ReadQuaternion().eulerAngles); break;
+                case ValueKind.Quaternion: AddRotation(path, _reader.ReadQuaternion()); break;
                 case ValueKind.Color: AddVector(path, (Vector4)_reader.ReadColor()); break;
                 case ValueKind.String:
                 {
@@ -569,6 +569,16 @@ namespace Nerdova.Blackbox
         private void AddVector(string field, Vector3 value) => AddVector(field, value, 3);
 
         private void AddVector(string field, Vector2 value) => AddVector(field, value, 2);
+
+        // Shown as Euler angles but compared as a quaternion: near 90 degrees of pitch, Euler angles of one orientation can
+        // differ by whole degrees. q and -q are the same rotation, so the sign is normalised.
+        private void AddRotation(string field, Quaternion value)
+        {
+            var sign = value.w < 0f ? -1f : 1f;
+            var euler = value.eulerAngles;
+            var text = "(" + string.Join(", ", new[] { euler.x, euler.y, euler.z }.Select(number => number.ToString("G4", CultureInfo.InvariantCulture))) + ")";
+            Add(field, text, new[] { value.x * sign, value.y * sign, value.z * sign, value.w * sign }, false);
+        }
 
         private void AddVector(string field, Vector4 value, int size)
         {

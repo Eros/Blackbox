@@ -16,14 +16,18 @@ namespace Nerdova.Blackbox
         public static void Write(SnapshotWriter writer, Object obj)
         {
 #if UNITY_EDITOR
-            if (UnityEditor.AssetDatabase.TryGetGUIDAndLocalFileIdentifier(obj, out var guid, out long localId))
+            var found = UnityEditor.AssetDatabase.TryGetGUIDAndLocalFileIdentifier(obj, out var guid, out long localId);
+#else
+            var found = AssetRegistry.TryGetId(obj, out var guid, out var localId);
+#endif
+            if (found)
             {
                 writer.Write((byte)RefKind.Asset);
                 writer.WriteName(guid);
                 writer.Write(localId);
                 return;
             }
-#endif
+
             writer.Write((byte)RefKind.Session);
             writer.Write(SessionObjects.Register(obj));
         }
@@ -71,8 +75,7 @@ namespace Nerdova.Blackbox
                     return asset;
             return null;
 #else
-            // shortcut: players cannot load assets by GUID; build capture (milestone 4) needs a prefab and asset registry.
-            return null;
+            return AssetRegistry.Find(guid, localId);
 #endif
         }
     }

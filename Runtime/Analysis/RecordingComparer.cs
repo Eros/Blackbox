@@ -111,6 +111,15 @@ namespace Nerdova.Blackbox
             var p95A = Percentile(timesA, 0.95);
             var p95B = Percentile(timesB, 0.95);
 
+            _report.Series.Add(new MetricSeries("Frame time", "ms",
+                Thin(_a, _startA, frame => frame.UnscaledDeltaTime * 1000f, true), Thin(_b, _startB, frame => frame.UnscaledDeltaTime * 1000f, true)));
+            _report.Series.Add(new MetricSeries("Objects", string.Empty,
+                Thin(_a, _startA, frame => frame.PoseCount, false), Thin(_b, _startB, frame => frame.PoseCount, false)));
+
+            var top = Math.Max(Percentile(timesA, 0.99), Percentile(timesB, 0.99));
+            var width = (float)Math.Max(0.1, top / 20.0);
+            _report.FrameTimeHistogram = (width, Histogram(timesA, width), Histogram(timesB, width));
+
             Row("Duration", durationA, durationB, "s", "0.0", false);
             Row("Frames", _a.Frames.Count, _b.Frames.Count, string.Empty, "0", false);
             Row("Average frame time", averageA, averageB, "ms", "0.00", Worse(averageA, averageB, 0.2, 1.0));
@@ -442,7 +451,35 @@ namespace Nerdova.Blackbox
         {
             var suffix = unit.Length > 0 ? " " + unit : string.Empty;
             var change = Math.Abs(b - a) < 1e-9 ? "same" : $"{(b > a ? "+" : "-")}{Math.Abs(b - a).ToString(format, CultureInfo.InvariantCulture)}{suffix}" + (a > 0 ? $" ({Percent(a, b)})" : string.Empty);
-            _report.Metrics.Add(new MetricRow(name, a.ToString(format, CultureInfo.InvariantCulture) + suffix, b.ToString(format, CultureInfo.InvariantCulture) + suffix, change, flagged));
+            _report.Metrics.Add(new MetricRow(name, a.ToString(format, CultureInfo.InvariantCulture) + suffix, b.ToString(format, CultureInfo.InvariantCulture) + suffix, change, flagged, a, b, unit));
+        }
+
+        private static int[] Histogram(List<double> times, float width)
+        {
+            var counts = new int[20];
+            foreach (var time in times)
+                counts[Math.Min(counts.Length - 1, (int)(time / width))]++;
+            return counts;
+        }
+
+        // At most 600 points per recording. Frame time keeps each bucket's highest value, so spikes stay visible.
+        private static List<Vector2> Thin(Recording recording, double start, Func<FrameRecord, float> value, bool keepPeaks)
+        {
+            const int points = 600;
+            var frames = recording.Frames;
+            var bucket = Math.Max(1, (frames.Count + points - 1) / points);
+            var result = new List<Vector2>();
+            for (var i = 0; i < frames.Count; i += bucket)
+            {
+                var end = Math.Min(frames.Count, i + bucket);
+                var y = value(frames[end - 1]);
+                if (keepPeaks)
+                    for (var j = i; j < end; j++)
+                        y = Math.Max(y, value(frames[j]));
+                result.Add(new Vector2((float)(frames[i].Time - start), y));
+            }
+
+            return result;
         }
 
         // Where a frame sits, plus the event just before it and the Blackbox.Mark section it falls in, as a likely cause.

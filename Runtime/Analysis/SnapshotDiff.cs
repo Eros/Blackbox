@@ -5,6 +5,28 @@ using UnityEngine;
 
 namespace Nerdova.Blackbox
 {
+    internal readonly struct ValueDifference
+    {
+        public ValueDifference(string objectName, string field, string expected, string actual)
+        {
+            ObjectName = objectName;
+            Field = field;
+            Expected = expected;
+            Actual = actual;
+        }
+
+        public string ObjectName { get; }
+
+        // Component and field, such as "Walker.hits".
+        public string Field { get; }
+
+        public string Expected { get; }
+
+        public string Actual { get; }
+
+        public override string ToString() => Field.Length == 0 ? $"{ObjectName}: {Actual}" : $"{ObjectName} {Field}: expected {Expected}, was {Actual}";
+    }
+
     internal static class SnapshotDiff
     {
         // Floating-point values match within a tolerance relative to their size, so tiny physics noise is not a difference.
@@ -25,23 +47,23 @@ namespace Nerdova.Blackbox
 
         // Every value in the expected capture must match; objects only in the actual one are ignored, so test scaffolding
         // and unrelated objects do not fail a comparison.
-        public static List<string> Differences(Snapshot expected, Snapshot actual, float tolerance)
+        public static List<ValueDifference> Differences(Snapshot expected, Snapshot actual, float tolerance)
         {
             var expectedValues = SnapshotFlattener.Flatten(expected);
             var actualValues = SnapshotFlattener.Flatten(actual);
             var liveObjects = new HashSet<Hash128>(actualValues.Values.Select(value => value.ObjectKey));
-            var differences = new List<string>();
+            var differences = new List<ValueDifference>();
             foreach (var missing in expectedValues.Values.Where(value => !liveObjects.Contains(value.ObjectKey)).Select(value => value.ObjectName).Distinct())
-                differences.Add($"{missing}: missing");
+                differences.Add(new ValueDifference(missing, string.Empty, "present", "missing"));
 
             foreach (var (key, value) in expectedValues)
             {
                 if (!liveObjects.Contains(value.ObjectKey))
                     continue;
                 if (!actualValues.TryGetValue(key, out var live))
-                    differences.Add($"{value.ObjectName} {value.Component}.{value.Field}: expected {value.Text}, missing");
+                    differences.Add(new ValueDifference(value.ObjectName, $"{value.Component}.{value.Field}", value.Text, "missing"));
                 else if (!Same(value, live, tolerance))
-                    differences.Add($"{value.ObjectName} {value.Component}.{value.Field}: expected {value.Text}, was {live.Text}");
+                    differences.Add(new ValueDifference(value.ObjectName, $"{value.Component}.{value.Field}", value.Text, live.Text));
             }
 
             return differences;

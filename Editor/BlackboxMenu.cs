@@ -27,9 +27,18 @@ namespace Nerdova.Blackbox.Editor
         static bool CanLoadLatestState() => EditorApplication.isPlaying && LatestStateName() != null;
 
         [MenuItem(PlayFromStateItem, false, 2)]
-        internal static void PlayFromLatestState()
+        internal static void PlayFromLatestState() => PlayFromState(LatestStateName());
+
+        // Loads a save state from Captures, entering Play Mode first when needed.
+        internal static void PlayFromState(string name)
         {
-            SessionState.SetString(PlayFromStateKey, LatestStateName());
+            if (EditorApplication.isPlaying)
+            {
+                Blackbox.LoadState(name);
+                return;
+            }
+
+            SessionState.SetString(PlayFromStateKey, name);
             EditorApplication.EnterPlaymode();
         }
 
