@@ -23,6 +23,8 @@ namespace Nerdova.Blackbox.Editor.UI
         [SerializeField] private float _speed = 1f;
         [SerializeField] private string _search = string.Empty;
         [SerializeField] private ValueGraphLanes _graphs = new();
+        [SerializeField] private bool _ghosts;
+        [SerializeField] private int _ghostTrail = 120;
 
         private readonly List<Track> _visibleTracks = new();
         private Vector2 _scroll;
@@ -34,6 +36,7 @@ namespace Nerdova.Blackbox.Editor.UI
         private bool _findingDivergence;
         private (int From, int To)? _divergenceRun;
         private Vector2 _divergenceScroll;
+        private int _ghostFrame = -1;
 
         private enum Mode
         {
@@ -69,10 +72,15 @@ namespace Nerdova.Blackbox.Editor.UI
         private void OnEnable()
         {
             EditorApplication.update += Tick;
+            SceneView.duringSceneGui += DrawGhosts;
             _lastTick = EditorApplication.timeSinceStartup;
         }
 
-        private void OnDisable() => EditorApplication.update -= Tick;
+        private void OnDisable()
+        {
+            EditorApplication.update -= Tick;
+            SceneView.duringSceneGui -= DrawGhosts;
+        }
 
         private void Tick()
         {
@@ -89,7 +97,21 @@ namespace Nerdova.Blackbox.Editor.UI
                 AdvancePlayback(elapsed);
             if (_findingDivergence && !Timeline.Resimulating)
                 FinishDivergenceSearch();
+            if (_ghosts && ShownFrame != _ghostFrame)
+            {
+                _ghostFrame = ShownFrame;
+                SceneView.RepaintAll();
+            }
+
             Repaint();
+        }
+
+        private void DrawGhosts(SceneView view)
+        {
+            if (!_ghosts || !Application.isPlaying || Event.current.type != EventType.Repaint)
+                return;
+            var selected = Selection.gameObjects.Select(gameObject => gameObject.GetComponent<SnapshotId>()).Where(id => id != null).ToList();
+            GhostOverlay.Draw(Recording, ShownFrame, _ghostTrail, selected);
         }
 
         private void AdvancePlayback(double elapsed)
@@ -162,6 +184,15 @@ namespace Nerdova.Blackbox.Editor.UI
                 {
                     if (GUILayout.Button("Load...", EditorStyles.toolbarButton))
                         LoadRecording();
+                }
+
+                var ghosts = GUILayout.Toggle(_ghosts, new GUIContent("Ghosts", "Draw the selected objects' recorded poses and paths in the Scene view."), EditorStyles.toolbarButton);
+                if (_ghosts)
+                    _ghostTrail = Mathf.Max(0, EditorGUILayout.IntField(new GUIContent(string.Empty, "Path length in frames, before and after the shown frame."), _ghostTrail, EditorStyles.toolbarTextField, GUILayout.Width(40f)));
+                if (ghosts != _ghosts)
+                {
+                    _ghosts = ghosts;
+                    SceneView.RepaintAll();
                 }
 
                 using (new EditorGUI.DisabledScope(!Application.isPlaying || Recording.Frames.Count == 0 || _mode != Mode.Resimulate || Timeline.Resimulating))
