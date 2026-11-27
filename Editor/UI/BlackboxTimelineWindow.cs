@@ -22,6 +22,7 @@ namespace Nerdova.Blackbox.Editor.UI
         [SerializeField] private Mode _mode;
         [SerializeField] private float _speed = 1f;
         [SerializeField] private string _search = string.Empty;
+        [SerializeField] private ValueGraphLanes _graphs = new();
 
         private readonly List<Track> _visibleTracks = new();
         private Vector2 _scroll;
@@ -207,9 +208,17 @@ namespace Nerdova.Blackbox.Editor.UI
                 DrawTrack(recording, _visibleTracks[i], new Rect(0f, i * RowHeight, content.width, RowHeight), lane.width);
             GUI.EndScrollView();
 
+            var bottom = tracksArea.yMax;
+            if (_graphs.Height > 0f)
+            {
+                var graphs = GUILayoutUtility.GetRect(0f, _graphs.Height, GUILayout.ExpandWidth(true));
+                _graphs.Draw(recording, graphs, LabelWidth, new Rect(lane.x, graphs.y, lane.width, graphs.height), ShownFrame, frame => FrameToX(recording, frame, lane));
+                bottom = graphs.yMax;
+            }
+
             var cursorX = FrameToX(recording, ShownFrame, lane);
-            EditorGUI.DrawRect(new Rect(cursorX, ruler.y, 1f, tracksArea.yMax - ruler.y), CursorColor);
-            HandleScrub(recording, new Rect(lane.x, ruler.y, lane.width, tracksArea.yMax - ruler.y), lane);
+            EditorGUI.DrawRect(new Rect(cursorX, ruler.y, 1f, bottom - ruler.y), CursorColor);
+            HandleScrub(recording, new Rect(lane.x, ruler.y, lane.width, bottom - ruler.y), lane);
         }
 
         private static void DrawRuler(Recording recording, Rect ruler, Rect lane)
@@ -252,9 +261,18 @@ namespace Nerdova.Blackbox.Editor.UI
             _visibleTracks.Sort((a, b) => string.CompareOrdinal(a.Scene + a.Name, b.Scene + b.Name));
         }
 
-        private static void DrawTrack(Recording recording, Track track, Rect row, float laneWidth)
+        private void DrawTrack(Recording recording, Track track, Rect row, float laneWidth)
         {
-            if (GUI.Button(new Rect(row.x + 4f, row.y, LabelWidth - 8f, row.height), new GUIContent(track.Name, $"{track.Scene}/{track.Name}"), EditorStyles.miniLabel))
+            var label = new Rect(row.x + 4f, row.y, LabelWidth - 8f, row.height);
+            if (Event.current.type == EventType.ContextClick && label.Contains(Event.current.mousePosition))
+            {
+                var menu = new GenericMenu();
+                _graphs.AddPinMenu(menu, recording, track.Key, ShownFrame);
+                menu.ShowAsContext();
+                Event.current.Use();
+            }
+
+            if (GUI.Button(label, new GUIContent(track.Name, $"{track.Scene}/{track.Name}\nRight-click to graph a captured field."), EditorStyles.miniLabel))
                 Selection.activeGameObject = SnapshotId.Active.FirstOrDefault(id => id.Key == track.Key)?.gameObject;
 
             var lane = new Rect(row.x + LabelWidth, row.y, laneWidth, row.height);
