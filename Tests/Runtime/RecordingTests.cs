@@ -47,6 +47,10 @@ namespace Nerdova.Blackbox.Tests
             LogAssert.Expect(LogType.Error, "Countdown reached zero");
             LogAssert.Expect(LogType.Error, "Countdown reached zero");
             _bug = new GameObject("Bug", typeof(SnapshotId), typeof(Countdown));
+            yield return null;
+            // Keyframes further apart than the countdown, so the bug can't fire on a keyframe frame.
+            Recorder.KeyframeInterval = 50;
+            Recorder.Clear();
             for (var i = 0; i < 60 && Countdown.FiredOnFrames.Count == 0; i++)
                 yield return null;
             for (var i = 0; i < 5; i++)
