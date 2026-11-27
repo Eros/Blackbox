@@ -291,14 +291,18 @@ namespace Nerdova.Blackbox.Editor.UI
             EditorGUI.DrawRect(rect, GraphBackground);
             var minX = points.Min(point => point.x);
             var maxX = Mathf.Max(minX + 0.001f, points.Max(point => point.x));
-            var maxY = Mathf.Max(0.001f, points.Max(point => point.y));
-            GUI.Label(new Rect(rect.x + 4f, rect.y + 2f, 120f, 16f), maxY.ToString("0.##"), EditorStyles.miniLabel);
+            // A few hitches (scene loads, the first frames) would flatten everything else, so the scale stops near the 99th percentile.
+            var ys = points.Select(point => point.y).OrderBy(y => y).ToList();
+            var peak = ys[ys.Count - 1];
+            var maxY = Mathf.Max(0.001f, Mathf.Min(peak, ys[(int)((ys.Count - 1) * 0.99f)] * 1.25f));
+            var scaleLabel = peak > maxY ? $"{maxY:0.##} (clipped; peak {peak:0.##})" : maxY.ToString("0.##");
+            GUI.Label(new Rect(rect.x + 4f, rect.y + 2f, 300f, 16f), scaleLabel, EditorStyles.miniLabel);
             GUI.Label(new Rect(rect.x + 4f, rect.yMax - 16f, 120f, 16f), $"{minX:0.0} s", EditorStyles.miniLabel);
             GUI.Label(new Rect(rect.xMax - 64f, rect.yMax - 16f, 60f, 16f), $"{maxX:0.0} s", EditorStyles.miniLabel);
             if (Event.current.type != EventType.Repaint)
                 return;
 
-            Vector3 ToScreen(Vector2 point) => new(rect.x + (point.x - minX) / (maxX - minX) * rect.width, rect.yMax - point.y / maxY * (rect.height - 18f) - 2f);
+            Vector3 ToScreen(Vector2 point) => new(rect.x + (point.x - minX) / (maxX - minX) * rect.width, rect.yMax - Mathf.Min(point.y, maxY) / maxY * (rect.height - 18f) - 2f);
             Handles.color = ColorA;
             Handles.DrawAAPolyLine(2f, series.A.Select(ToScreen).ToArray());
             Handles.color = ColorB;
