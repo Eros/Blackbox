@@ -22,7 +22,7 @@ namespace Nerdova.Blackbox.Editor.UI
         static bool CanSaveState() => EditorApplication.isPlaying;
 
         [MenuItem(LoadStateItem, false, 1)]
-        internal static void LoadLatestState() => Blackbox.LoadState(LatestStateName(), EditorApplication.isPaused);
+        internal static void LoadLatestState() => Blackbox.LoadState(LatestStateName(), true);
 
         [MenuItem(LoadStateItem, true)]
         static bool CanLoadLatestState() => EditorApplication.isPlaying && LatestStateName() != null;

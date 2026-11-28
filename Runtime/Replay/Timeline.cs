@@ -147,6 +147,7 @@ namespace Nerdova.Blackbox.Replay
             else
                 Recorder.Clear();
             Recorder.Suspended = false;
+            Recorder.AddMarker(MarkerKind.Mark, fromBuffer ? $"Resumed from frame {frame}" : $"Resumed from frame {frame} of a loaded recording");
         }
 
         // Frames advance in OnEndOfFrame; this only waits. A keyframe start first runs one arming frame sized so physics

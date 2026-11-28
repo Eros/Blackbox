@@ -2,9 +2,12 @@ using System.Collections;
 using System.IO;
 using System.Linq;
 using System.Threading;
+using Nerdova.Blackbox.Analysis;
 using Nerdova.Blackbox.Replay;
 using NUnit.Framework;
 using UnityEngine;
+using UnityEngine.LowLevel;
+using UnityEngine.PlayerLoop;
 using UnityEngine.TestTools;
 
 namespace Nerdova.Blackbox.Tests
@@ -103,6 +106,63 @@ namespace Nerdova.Blackbox.Tests
             yield return Timeline.Resimulate(recording.LastFrame, false);
 
             Assert.AreEqual(-1, Timeline.FirstDriftFrame, $"a frame Unity capped at maximumDeltaTime replays capped too (max drift {Timeline.MaxDrift})");
+        }
+
+        [UnityTest]
+        public IEnumerator AnEditedStateResumesWithTheEdit()
+        {
+            _bug = new GameObject("Mover", typeof(SnapshotId), typeof(Walker));
+            _bug.GetComponent<Walker>().velocity = Vector3.right;
+            yield return null;
+            Recorder.Clear();
+            for (var i = 0; i < 25; i++)
+                yield return null;
+
+            var target = Recorder.Current.LastFrame - 3;
+            var resumed = false;
+            var loop = PlayerLoop.GetCurrentPlayerLoop();
+            var postLateUpdate = System.Array.FindIndex(loop.subSystemList, system => system.type == typeof(PostLateUpdate));
+            var original = loop.subSystemList[postLateUpdate];
+            var hooked = original;
+            // Runs after the recorder's end-of-frame step, where the editor would pause and the user would edit.
+            hooked.subSystemList = original.subSystemList.Append(new PlayerLoopSystem
+            {
+                type = typeof(RecordingTests),
+                updateDelegate = () =>
+                {
+                    if (resumed || !Timeline.CanResume)
+                        return;
+                    _bug.GetComponent<Walker>().velocity = Vector3.up;
+                    Timeline.ResumeHere();
+                    resumed = true;
+                },
+            }).ToArray();
+            loop.subSystemList[postLateUpdate] = hooked;
+            PlayerLoop.SetPlayerLoop(loop);
+            try
+            {
+                Timeline.Enter();
+                Timeline.Resimulate(target, false);
+                for (var i = 0; i < 60 && !resumed; i++)
+                    yield return null;
+            }
+            finally
+            {
+                loop.subSystemList[postLateUpdate] = original;
+                PlayerLoop.SetPlayerLoop(loop);
+            }
+
+            Assert.IsTrue(resumed, "the re-simulation reached a state that can be resumed from");
+            var height = _bug.transform.position.y;
+            for (var i = 0; i < 5; i++)
+                yield return null;
+            Assert.Greater(_bug.transform.position.y, height, "play continues from the edited velocity");
+
+            var recording = Recorder.Current;
+            Assert.IsTrue(recording.Markers.Any(marker => marker.Kind == MarkerKind.Mark && marker.Text == $"Resumed from frame {target}"), "the timeline marks where the edited run starts");
+            var keyframe = recording.Keyframes.Last();
+            Assert.Greater(keyframe.Frame, target, "a keyframe is captured after resuming");
+            Assert.AreEqual("(0, 1, 0)", SnapshotFlattener.Flatten(keyframe.Snapshot).Values.Single(value => value.Field == "velocity").Text, "the keyframe holds the edit");
         }
 
         [UnityTest]

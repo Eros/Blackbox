@@ -1,0 +1,171 @@
+# Blackbox
+
+Blackbox records what your game is doing while you play, so you can go back to it later.
+
+Hit F5 and the current state of the scene is saved. Hit F9 and you're back there, and you can keep playing from that point. Leave the recorder running and you can scrub back through the last 30 seconds, re-run them frame by frame with breakpoints, and save the stretch that went wrong as a file someone else can open. Any of these files can be loaded in a test, so a bug you caught once becomes a test that fails until it's fixed.
+
+Requires Unity 6000.0 or newer.
+
+## Installing
+
+Soon - Awaiting Unity Approval
+
+## Using it in the editor
+
+| Key or menu | What it does |
+|---|---|
+| F5 | Save the current state |
+| F9 | Load the latest saved state |
+| F8 | Save a bug bundle |
+| Tools > Blackbox > Timeline | Scrub, replay and re-simulate the recording |
+| Tools > Blackbox > Quick Actions | A panel beside the Inspector with the buttons above, plus recorder cost and coverage |
+| Tools > Blackbox > Watches | Conditions that save or pause when they become true |
+| Tools > Blackbox > Compare Recordings | See where two recordings of the same play went different ways |
+
+Everything gets written to a `Captures` folder next to `Assets`.
+
+Blackbox needs to know which objects are which from one session to the next, so it puts a `SnapshotId` on every scene root and prefab root when you save them. You don't have to do anything yourself, and prefab instances you spawn carry theirs with them. Spawning through `Blackbox.Spawn(prefab)` also remembers which prefab it came from, so a restore can bring the object back after it's been destroyed.
+
+## Using it from code
+
+```csharp
+using Nerdova.Blackbox;
+
+Blackbox.SaveState("before-boss");        // capture and write before-boss.snap
+yield return Blackbox.LoadState("before-boss");
+
+Blackbox.Mark("boss phase 2");            // a named marker on the timeline
+var path = Blackbox.SaveRecording();      // write the last 30 seconds to a .bbrec
+
+Watches.Add("fell through floor", () => player.position.y < -50f);
+yield return BugBundle.Save("Boss stops attacking after the roar");
+```
+
+The recorder keeps `Recorder.BufferSeconds` of play (30 by default) and takes a full keyframe every `Recorder.KeyframeSeconds` (0.5 by default). `ErrorCapture` saves the recording by itself whenever an exception is logged, once per distinct error.
+
+### What gets captured
+
+- Transforms, Rigidbodies, Rigidbody2Ds and Animators.
+- Every field on your own MonoBehaviours, including private ones, plus lists, dictionaries, sets, arrays, structs and plain classes. Shared references stay shared and cycles are fine.
+- Entities (every world, every chunk), when the Entities package is installed.
+- Time scale, fixed timestep and `Random` state.
+
+Some things can't be captured, and Blackbox says so instead of guessing. Every capture comes with a coverage report listing what it couldn't save, so check the Quick Actions panel or the console after your first capture. The usual gaps:
+
+- Delegates, events and native handles are skipped.
+- Components from Unity packages (URP, UI, TextMeshPro) keep only their enabled state.
+- Animator transitions that are halfway through come back as the state they were heading from.
+- PhysX contact state can't be restored, so bodies that are touching can drift slightly after a restore.
+
+Use `[NoSnapshot]` to leave a field out, `[Snapshot]` to include a property, and `ISnapshotable` for anything the automatic capture can't reach. That includes managers outside the scene: register them with `Blackbox.Register("score", manager)`. If something needs to rebuild a cache after its state comes back, implement `ISnapshotRestoredListener`. `Blackbox.Filter` keeps whole scenes, objects, components or fields out of captures.
+
+## Turning captures into tests
+
+```csharp
+[UnityTest]
+public IEnumerator BossDiesAtZeroHealth()
+{
+    yield return Blackbox.Load("Captures/boss-at-1hp.snap");
+    yield return Blackbox.RunFrames(60);
+    Assert.IsTrue(boss == null);
+}
+
+[UnityTest]
+public IEnumerator ReplayMatchesRecording()
+{
+    yield return BlackboxAssert.NoDivergence("Captures/boss-fight.bbrec");
+}
+```
+
+`Blackbox.Load` loads the scenes a capture needs and restores it. `Blackbox.Replay` re-runs a recording with its original frame times and input. `BlackboxAssert.Matches` compares the live game against a capture, field by field. Tools > Blackbox > Generate Test From Save State writes the loading half of a test like the first one, and leaves the assertion for you to fill in.
+
+When a test fails after loading a capture, Blackbox writes `Blackbox-test-report.md` listing which fields were wrong. Set `BLACKBOX_REPORT_DIR` to put it in your CI artifacts folder, and `BLACKBOX_REPORT_BUNDLES=1` to save a bug bundle for each failure as well.
+
+## In builds
+
+Add the `BLACKBOX_BUILD_CAPTURE` scripting define to a development build and it records from the first scene. With the Input System installed, testers can press F8 to save a bug bundle. Release builds, and builds without the define, compile none of this.
+
+## File formats
+
+Blackbox writes three kinds of file. `.snap` and `.bbrec` are its own binary formats. `.bbbundle` is an ordinary zip.
+
+Both binary formats are designed to be read by later versions of Blackbox. Each starts with a four-byte tag and a version number. Everything after that is length-prefixed, so a reader can skip over anything it doesn't recognise. Strings are .NET's usual length-prefixed UTF-8. Neither format is compressed.
+
+### `.snap`: a save state
+
+One moment of the game: everything needed to put the scene back exactly as it was.
+
+| Part | What's in it |
+|---|---|
+| Header | Tag `BBOX`, format version, Unity version, product name, the play session it was taken in, capture name, time |
+| Scenes | The scenes that were loaded, so a restore can load any that are missing |
+| Filtered keys | Objects left out by `Blackbox.Filter`, which a restore leaves alone |
+| Time | Frame count and game time (for reference), time scale, fixed timestep, `Random` state |
+| Systems | Each `Blackbox.Register` entry, written by its own `ISnapshotable` |
+| Sections | Module data, such as Entities |
+| Roots | Each object with a `SnapshotId`: its key, name, prefab, scene and parent, then every child in its hierarchy with its active flag and components. Each component is its type, whether it was enabled, and a block of data written by the matching serializer |
+| Object pool | Shared objects and collections referenced by fields, written once each |
+| Name table | Every type name, field name and path, written once. Everything above refers to them by number, which keeps files small |
+| Coverage | What couldn't be captured, in plain sentences |
+| Footer | Where the name table and coverage start, so tools can read them without walking the whole file |
+
+A short example, a scene with one player:
+
+```
+BBOX  v3  "6000.4.0f1"  "MyGame"  session 9f2c…  "before-boss"  2026-11-26 21:14
+scenes:    Level1 (Assets/Scenes/Level1.unity)
+time:      frame 1842, 30.7 s, timeScale 1, fixedDeltaTime 0.02
+roots:     Player  key 3a91…e0c2  prefab b41f…
+             Transform      position (4, 0, -2)  rotation (0, 0.38, 0, 0.92)  scale (1, 1, 1)
+             PlayerHealth   _health = 75   _inventory = pool #0
+pool:      #0 List<string> { "key", "potion" }
+names:     Level1, Player, UnityEngine.Transform, Game.PlayerHealth, _health, _inventory, …
+coverage:  none
+```
+
+Restoring objects that only exist in memory, like a material created at runtime, only works in the play session the file was taken in. That's what the session in the header is for. In a later session those references come back empty and the coverage report says so.
+
+### `.bbrec`: a recording
+
+A stretch of play, usually the recorder's last 30 seconds. It's built from keyframes, which are full `.snap` captures, plus a light record of every frame in between.
+
+| Part | What's in it |
+|---|---|
+| Header | Tag `BBRC` and format version |
+| Keyframes | For each one: the frame number, a complete `.snap`, and where the frame sat between physics steps (so re-simulation steps physics on the same frames) |
+| Frames | For each frame: frame number, delta time (scaled and unscaled), time scale, game time, how many physics steps ran, and which poses belong to it |
+| Poses | Position and rotation of every tracked object, every frame |
+| Tracks | One per tracked object: its key, name, scene, and the first and last frame it was seen |
+| Markers | Logs, warnings, errors, `Blackbox.Mark` labels and scene loads, each tied to a frame |
+| Coverage | The coverage report from the first keyframe |
+| Traces | Module data, such as Input System events, which re-simulation feeds back in. A reader without that module skips them |
+
+A short example, two frames of the same scene:
+
+```
+BBRC  v3
+keyframes:  frame 1800  <complete .snap>  physics phase 0.0083
+frames:     1800  dt 0.0167  timeScale 1  t 30.700  1 physics step  poses 0–0
+            1801  dt 0.0167  timeScale 1  t 30.717  1 physics step  poses 1–1
+poses:      Player (4.00, 0, -2.00)   Player (4.05, 0, -2.00)
+tracks:     Player  key 3a91…e0c2  Level1  frames 1800–1801
+markers:    1801  Error  "NullReferenceException … at Game.Boss.Update ()"
+traces:     InputSystem  <raw input events per frame, device states per keyframe>
+```
+
+Scrubbing restores the nearest keyframe and places objects from the poses, without running any game code. Re-simulating restores the keyframe and then runs real frames with the recorded times and input, which is why your breakpoints hit. `Blackbox.ReplayingFrame` tells you which recorded frame is running, if you want a conditional breakpoint.
+
+Most of a recording's size is its keyframes. Sixty keyframes of a 220 KB scene come to about 13 MB before any poses or input.
+
+### `.bbbundle`: a bug report
+
+A zip with everything needed to look into a bug somewhere else. Rename it to `.zip` to look inside, or open it with Tools > Blackbox > Open Bug Bundle.
+
+| File | What's in it |
+|---|---|
+| `recording.bbrec` | The recorder's buffer, input included |
+| `state.snap` | A capture taken when the bundle was saved |
+| `log.txt` | The last 500 log messages, with stack traces for errors |
+| `info.json` | Product and Unity version, platform, OS, device, CPU, memory, GPU, screen size, loaded scenes, time |
+| `screenshot.png` | The frame it was saved on (missing in batch mode) |
+| `note.txt` | The note, if one was given |
