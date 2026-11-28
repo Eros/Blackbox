@@ -37,7 +37,8 @@ namespace Nerdova.Blackbox.Analysis
 
         public static RecordingReport Compare(Recording a, string nameA, Recording b, string nameB, ComparisonOptions options = null)
         {
-            var comparer = new RecordingComparer(a, b, options ?? new ComparisonOptions());
+            options ??= new ComparisonOptions();
+            var comparer = options.OnGameTime ? new RecordingComparer(a.OnGameTime(), b.OnGameTime(), options) : new RecordingComparer(a, b, options);
             comparer._report.NameA = nameA;
             comparer._report.NameB = nameB;
             comparer.Run();
@@ -81,7 +82,7 @@ namespace Nerdova.Blackbox.Analysis
             _from = Math.Max(_a.Frames[0].Time - _startA, _b.Frames[0].Time - _startB);
             _to = Math.Min(_a.Frames[^1].Time - _startA, _b.Frames[^1].Time - _startB);
 
-            _report.Alignment = useMarker ? $"at the first \"{marker}\" marker in each" : "from the first frame of each";
+            _report.Alignment = (useMarker ? $"at the first \"{marker}\" marker in each" : "from the first frame of each") + (_options.OnGameTime ? ", on game time" : string.Empty);
             if (marker != null && !useMarker)
                 _report.Alignment += $" (\"{marker}\" is missing from {(markerA.HasValue ? "B" : markerB.HasValue ? "A" : "both")})";
         }

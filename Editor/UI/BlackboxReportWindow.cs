@@ -14,6 +14,7 @@ namespace Nerdova.Blackbox.Editor.UI
     internal sealed class BlackboxReportWindow : EditorWindow
     {
         private const string LiveBuffer = "Live buffer";
+        private const string BranchPrefix = "Branch ";
 
         private static readonly Color HighColor = new(1f, 0.35f, 0.3f);
         private static readonly Color MediumColor = new(1f, 0.75f, 0.25f);
@@ -59,8 +60,8 @@ namespace Nerdova.Blackbox.Editor.UI
         private void DrawSources()
         {
             EditorGUILayout.Space();
-            _pathA = DrawSource("Recording A", _pathA);
-            _pathB = DrawSource("Recording B", _pathB);
+            _pathA = DrawSource("Recording A", _pathA, chosen => _pathA = chosen);
+            _pathB = DrawSource("Recording B", _pathB, chosen => _pathB = chosen);
 
             _alignAtMarker = EditorGUILayout.Popup("Align", _alignAtMarker ? 1 : 0, new[] { "From the first frame", "At a marker" }) == 1;
             if (_alignAtMarker)
@@ -88,16 +89,28 @@ namespace Nerdova.Blackbox.Editor.UI
             EditorGUILayout.Space();
         }
 
-        private static string DrawSource(string label, string path)
+        private static string DrawSource(string label, string path, Action<string> choose)
         {
             using (new EditorGUILayout.HorizontalScope())
             {
                 EditorGUILayout.PrefixLabel(label);
-                GUILayout.Label(string.IsNullOrEmpty(path) ? "(none)" : path == LiveBuffer ? LiveBuffer : Path.GetFileName(path), EditorStyles.textField);
+                GUILayout.Label(string.IsNullOrEmpty(path) ? "(none)" : path == LiveBuffer ? LiveBuffer : NameOf(path), EditorStyles.textField);
                 using (new EditorGUI.DisabledScope(!Application.isPlaying))
                 {
                     if (GUILayout.Button(new GUIContent("Live", "The recorder's buffer from this Play Mode session"), GUILayout.Width(40f)))
                         path = LiveBuffer;
+                }
+
+                using (new EditorGUI.DisabledScope(!Application.isPlaying || Branches.All.Count == 0))
+                {
+                    var tooltip = "A run from a restored save state. Each restore starts a branch; the last few are kept in memory.";
+                    if (GUILayout.Button(new GUIContent("Branch", tooltip), GUILayout.Width(60f)))
+                    {
+                        var menu = new GenericMenu();
+                        foreach (var branch in Branches.All)
+                            menu.AddItem(new GUIContent(branch.Name), path == BranchPrefix + branch.Name, () => choose(BranchPrefix + branch.Name));
+                        menu.ShowAsContext();
+                    }
                 }
 
                 if (GUILayout.Button("File...", GUILayout.Width(52f)))
@@ -117,7 +130,11 @@ namespace Nerdova.Blackbox.Editor.UI
             _report = null;
             try
             {
-                var options = new ComparisonOptions { AlignMarker = _alignAtMarker && !string.IsNullOrEmpty(_marker) ? _marker : null };
+                var options = new ComparisonOptions
+                {
+                    AlignMarker = _alignAtMarker && !string.IsNullOrEmpty(_marker) ? _marker : null,
+                    OnGameTime = _pathA.StartsWith(BranchPrefix, StringComparison.Ordinal) && _pathB.StartsWith(BranchPrefix, StringComparison.Ordinal),
+                };
                 _report = RecordingComparer.Compare(Load(_pathA), NameOf(_pathA), Load(_pathB), NameOf(_pathB), options);
                 _expanded.Clear();
             }
@@ -129,6 +146,13 @@ namespace Nerdova.Blackbox.Editor.UI
 
         private static Recording Load(string path)
         {
+            if (path.StartsWith(BranchPrefix, StringComparison.Ordinal))
+            {
+                var name = path.Substring(BranchPrefix.Length);
+                return Branches.All.FirstOrDefault(branch => branch.Name == name)?.Recording
+                    ?? throw new InvalidOperationException($"branch {name} is no longer kept; branches last one Play Mode session and only the last {Branches.MaxKept} are kept.");
+            }
+
             if (path != LiveBuffer)
                 return Recording.Load(path);
             if (!Application.isPlaying)
@@ -136,7 +160,20 @@ namespace Nerdova.Blackbox.Editor.UI
             return Recorder.Current;
         }
 
-        private static string NameOf(string path) => path == LiveBuffer ? $"Live buffer ({DateTime.Now:HH:mm:ss})" : Path.GetFileName(path);
+        private static string NameOf(string path) =>
+            path == LiveBuffer ? $"Live buffer ({DateTime.Now:HH:mm:ss})" : path.StartsWith(BranchPrefix, StringComparison.Ordinal) ? path : Path.GetFileName(path);
+
+        // Compares the latest branch with the one before it from the same save state.
+        internal static void CompareLastTwoBranches()
+        {
+            if (Branches.LastTwo() is not { } pair)
+                return;
+            var window = GetWindow<BlackboxReportWindow>("Blackbox Report");
+            window._pathA = BranchPrefix + pair.Previous.Name;
+            window._pathB = BranchPrefix + pair.Latest.Name;
+            window._alignAtMarker = false;
+            window.Compare();
+        }
 
         private void Export(string extension, Func<RecordingReport, string> write)
         {

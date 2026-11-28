@@ -80,6 +80,7 @@ namespace Nerdova.Blackbox.Replay
         {
             if (Active)
                 return;
+            Branches.StopClock();
             State.Recording = recording;
             Recorder.Suspended = true;
             State.Live = SnapshotCapture.Capture("live", Blackbox.Filter, out _);

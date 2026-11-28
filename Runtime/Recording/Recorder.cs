@@ -145,7 +145,10 @@ namespace Nerdova.Blackbox
             state.FixedSteps = 0;
             Timeline.OnEndOfFrame();
             if (!state.Enabled || state.Suspended || !Application.isPlaying)
+            {
+                Branches.StopClock();
                 return;
+            }
 
             var start = Stopwatch.GetTimestamp();
             var recording = state.Current;
@@ -164,8 +167,9 @@ namespace Nerdova.Blackbox
                 trace.RecordFrame(frame);
 
             state.FramesSinceKeyframe++;
-            if (IsKeyframeDue(state, recording))
+            if (Branches.KeyframeDue(frame) ?? IsKeyframeDue(state, recording))
                 CaptureKeyframe(state, recording, frame);
+            Branches.OnEndOfFrame(frame);
 
             var ticks = Stopwatch.GetTimestamp() - start;
             state.LastCostMs = ticks * 1000.0 / Stopwatch.Frequency;

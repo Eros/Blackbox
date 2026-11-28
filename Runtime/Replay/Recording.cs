@@ -44,6 +44,26 @@ namespace Nerdova.Blackbox.Replay
 
         public bool Contains(int frame) => Frames.Count > 0 && frame >= FirstFrame && frame <= LastFrame;
 
+        // The same recording with each frame's time replaced by game time, the sum of its game steps, for comparing runs
+        // that took the same steps in different real time (branches). Shares poses, keyframes, tracks and markers.
+        public Recording OnGameTime()
+        {
+            var copy = new Recording { Coverage = Coverage };
+            var time = 0.0;
+            foreach (var frame in Frames)
+            {
+                time += frame.DeltaTime;
+                copy.Frames.Add(new FrameRecord(frame.Number, frame.UnscaledDeltaTime, frame.DeltaTime, frame.TimeScale, time, frame.PoseStart, frame.PoseCount, frame.FixedSteps));
+            }
+
+            copy.Poses.AddRange(Poses);
+            copy.Keyframes.AddRange(Keyframes);
+            copy.Tracks.AddRange(Tracks);
+            copy.Markers.AddRange(Markers);
+            copy.Traces.AddRange(Traces);
+            return copy;
+        }
+
         public FrameRecord Frame(int frame) => Frames[frame - FirstFrame];
 
         public KeyframeRecord KeyframeAtOrBefore(int frame)

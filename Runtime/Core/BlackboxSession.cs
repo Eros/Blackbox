@@ -13,6 +13,7 @@ namespace Nerdova.Blackbox.Core
         public readonly Blackbox.SessionState BlackboxState = new();
         public readonly Recorder.SessionState RecorderState = new();
         public readonly Timeline.SessionState TimelineState = new();
+        public readonly Branches.SessionState BranchesState = new();
         public readonly ErrorCapture.SessionState ErrorCaptureState = new();
         public readonly BugBundle.SessionState BugBundleState = new();
         public readonly Watches.SessionState WatchesState = new();

@@ -108,6 +108,12 @@ namespace Nerdova.Blackbox.Editor.UI
                 BlackboxTimelineWindow.Open();
             if (GUILayout.Button("Compare Recordings"))
                 BlackboxReportWindow.Open();
+            using (new EditorGUI.DisabledScope(!Application.isPlaying || Branches.LastTwo() == null))
+            {
+                var tooltip = "Each load of a save state starts a branch. Compares the latest run with the one before it from the same state.";
+                if (GUILayout.Button(new GUIContent("Compare Last Two Branches", tooltip)))
+                    BlackboxReportWindow.CompareLastTwoBranches();
+            }
             if (GUILayout.Button("Watches and Error Capture"))
                 BlackboxWatchesWindow.Open();
             if (GUILayout.Button("Generate Test From Save State..."))

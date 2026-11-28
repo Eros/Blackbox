@@ -88,6 +88,7 @@ namespace Nerdova.Blackbox
         /// </summary>
         public static IEnumerator RunFrames(int frames, float deltaTime = 1f / 60f)
         {
+            Branches.StopClock();
             var previous = Time.captureDeltaTime;
             if (deltaTime > 0f)
                 Time.captureDeltaTime = deltaTime;
@@ -155,7 +156,11 @@ namespace Nerdova.Blackbox
             if (!Application.isPlaying)
                 throw new InvalidOperationException("Blackbox restores save states in Play Mode only.");
             if (!keepRecording)
+            {
                 Recorder.Clear();
+                Branches.Start(string.IsNullOrEmpty(snapshot.Name) ? "state" : snapshot.Name, Recorder.Current);
+            }
+
             return BlackboxRunner.Instance.StartCoroutine(RestoreRoutine(snapshot, pause));
         }
 
@@ -217,8 +222,10 @@ namespace Nerdova.Blackbox
             else
                 Debug.LogWarning($"Blackbox restored '{snapshot.Name}' with {report.Entries.Count} gaps:\n{report}");
 
-            if (pause)
-                Debug.Break();
+            if (!pause)
+                yield break;
+            Debug.Break();
+            Branches.HoldStepOverPause();
         }
 
         static IEnumerator LoadRoutine(Snapshot snapshot, string path)
