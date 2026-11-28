@@ -222,6 +222,7 @@ namespace Nerdova.Blackbox
             else
                 Debug.LogWarning($"Blackbox restored '{snapshot.Name}' with {report.Entries.Count} gaps:\n{report}");
 
+            Branches.AfterRestore();
             if (!pause)
                 yield break;
             Debug.Break();

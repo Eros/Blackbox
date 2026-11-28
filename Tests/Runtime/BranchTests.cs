@@ -72,6 +72,13 @@ namespace Nerdova.Blackbox.Tests
             var report = RecordingComparer.Compare(previous.Recording, previous.Name, latest.Recording, latest.Name, new ComparisonOptions { OnGameTime = true });
             Assert.IsTrue(report.Issues.Any(issue => issue.Title.Contains("take different paths")), "comparing the branches shows where the edited run went its own way");
 
+            yield return Blackbox.Restore(state);
+            for (var i = 0; i < 10; i++)
+                yield return null;
+            var unedited = Branches.All.Last();
+            var same = RecordingComparer.Compare(first.Recording, first.Name, unedited.Recording, unedited.Name, new ComparisonOptions { OnGameTime = true });
+            Assert.IsFalse(same.Issues.Any(issue => issue.Title.Contains("take different paths")), "a run without edits follows the first run exactly");
+
             for (var i = 0; i < Branches.MaxKept; i++)
             {
                 yield return Blackbox.Restore(state);

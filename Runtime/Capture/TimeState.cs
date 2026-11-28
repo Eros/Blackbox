@@ -1,3 +1,4 @@
+using Nerdova.Blackbox.Core;
 using UnityEngine;
 
 namespace Nerdova.Blackbox.Capture
@@ -39,6 +40,7 @@ namespace Nerdova.Blackbox.Capture
             Time.fixedDeltaTime = _fixedDeltaTime;
             Time.captureDeltaTime = _captureDeltaTime;
             Random.state = _random;
+            RandomGuard.Set(_random);
         }
     }
 }

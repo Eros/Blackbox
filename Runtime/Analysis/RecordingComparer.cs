@@ -38,7 +38,8 @@ namespace Nerdova.Blackbox.Analysis
         public static RecordingReport Compare(Recording a, string nameA, Recording b, string nameB, ComparisonOptions options = null)
         {
             options ??= new ComparisonOptions();
-            var comparer = options.OnGameTime ? new RecordingComparer(a.OnGameTime(), b.OnGameTime(), options) : new RecordingComparer(a, b, options);
+            var gameA = options.OnGameTime ? a.OnGameTime() : null;
+            var comparer = gameA != null ? new RecordingComparer(gameA, b.OnGameTime(gameA), options) : new RecordingComparer(a, b, options);
             comparer._report.NameA = nameA;
             comparer._report.NameB = nameB;
             comparer.Run();
@@ -306,6 +307,9 @@ namespace Nerdova.Blackbox.Analysis
                 {
                     if (!objectsA.Contains(valueB.ObjectKey))
                         continue;
+                    // Branches run on Blackbox's own frame steps, so the step it set is not game state, as in re-simulation.
+                    if (_options.OnGameTime && valueB.ObjectName == "Time" && valueB.Field == "captureDeltaTime")
+                        continue;
 
                     var inA = valuesA.TryGetValue(key, out var valueA);
                     if (valueB.IsNotFinite)
@@ -504,14 +508,17 @@ namespace Nerdova.Blackbox.Analysis
         private static double FrameTime(Recording recording, int frame) =>
             recording.Frame(Mathf.Clamp(frame, recording.FirstFrame, recording.LastFrame)).Time;
 
+        // Callers shift times between recordings (t - startB + startA), which can land a rounding error below a frame that
+        // has exactly that time, as every frame of two branches on game time does; the tolerance keeps that frame.
         private static FrameRecord FrameAt(Recording recording, double time)
         {
+            const double tolerance = 1e-6;
             var frames = recording.Frames;
             int low = 0, high = frames.Count - 1;
             while (low < high)
             {
                 var middle = (low + high + 1) / 2;
-                if (frames[middle].Time <= time)
+                if (frames[middle].Time <= time + tolerance)
                     low = middle;
                 else
                     high = middle - 1;

@@ -77,6 +77,13 @@ namespace Nerdova.Blackbox.Replay
             Time.captureDeltaTime = record.TimeScale > 0f ? record.DeltaTime / record.TimeScale : record.UnscaledDeltaTime;
         }
 
+        // A restore puts back the captured captureDeltaTime over the step the clock set for the next frame.
+        internal static void AfterRestore()
+        {
+            if (State.Reference != null)
+                StepAs(Recorder.Current.LastFrame + 1);
+        }
+
         // Without this, the first frame after a paused restore would step by the whole time spent paused. The time paused
         // (and the frame before it, which can include entering Play Mode) says nothing about the frame rate, so the frame
         // that ends the restore and the first frame after the pause step by a nominal 1/60 s.

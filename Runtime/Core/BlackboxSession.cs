@@ -14,6 +14,7 @@ namespace Nerdova.Blackbox.Core
         public readonly Recorder.SessionState RecorderState = new();
         public readonly Timeline.SessionState TimelineState = new();
         public readonly Branches.SessionState BranchesState = new();
+        public readonly RandomGuard.SessionState RandomGuardState = new();
         public readonly ErrorCapture.SessionState ErrorCaptureState = new();
         public readonly BugBundle.SessionState BugBundleState = new();
         public readonly Watches.SessionState WatchesState = new();
@@ -26,6 +27,7 @@ namespace Nerdova.Blackbox.Core
         {
             Current = new BlackboxSession();
             Recorder.Install();
+            RandomGuard.Install();
             ErrorCapture.Install();
             BugBundle.Install();
             Modules.ResetSession();

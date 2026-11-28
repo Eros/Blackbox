@@ -197,8 +197,8 @@ namespace Nerdova.Blackbox.Tests
         [UnityTest]
         public IEnumerator RecordingSavesAndLoads()
         {
-            LogAssert.ignoreFailingMessages = true;
-            _bug = new GameObject("Bug", typeof(SnapshotId), typeof(Countdown));
+            _bug = new GameObject("Mover", typeof(SnapshotId), typeof(Walker));
+            _bug.GetComponent<Walker>().velocity = Vector3.right;
             Blackbox.Mark("checkpoint");
             for (var i = 0; i < 25; i++)
                 yield return null;
