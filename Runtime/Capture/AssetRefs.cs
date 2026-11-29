@@ -63,7 +63,7 @@ namespace Nerdova.Blackbox.Capture
             }
         }
 
-        static Object Load(string guid, long localId)
+        private static Object Load(string guid, long localId)
         {
 #if UNITY_EDITOR
             var path = UnityEditor.AssetDatabase.GUIDToAssetPath(guid);

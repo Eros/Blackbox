@@ -66,17 +66,26 @@ namespace Nerdova.Blackbox.Entities
 
         public void Capture(SnapshotWriter writer, FieldWriter fields, CaptureFilter filter, CoverageReport report)
         {
-            // Only the default world sets these, so a capture without it must not resolve the previous capture's keys.
+            // Each world resolves its own managed components' Entity fields while it is written. Afterwards the default
+            // world's keys stay for MonoBehaviour fields, or none, so a capture without that world resolves nothing stale.
             _captureKeys = null;
+            IReadOnlyDictionary<Entity, Hash128> defaultKeys = null;
             var worlds = GameWorlds();
             writer.Write(worlds.Count);
             foreach (var world in worlds)
+            {
                 CaptureWorld(world, writer, fields, filter, report);
+                if (world == World.DefaultGameObjectInjectionWorld)
+                    defaultKeys = _captureKeys;
+            }
+
+            _captureKeys = defaultKeys;
         }
 
         public void Restore(SnapshotReader reader, FieldReader fields, bool sameSession, CoverageReport report)
         {
             _restoreEntities = null;
+            Dictionary<Hash128, Entity> defaultEntities = null;
             var worldCount = reader.ReadInt32();
             for (var i = 0; i < worldCount; i++)
             {
@@ -91,7 +100,11 @@ namespace Nerdova.Blackbox.Entities
                 }
 
                 RestoreWorld(world, records, sequence, reader, fields, sameSession, report);
+                if (world == World.DefaultGameObjectInjectionWorld)
+                    defaultEntities = _restoreEntities;
             }
+
+            _restoreEntities = defaultEntities;
         }
 
         private static List<World> GameWorlds()
@@ -117,8 +130,7 @@ namespace Nerdova.Blackbox.Entities
             var ids = IdsFor(world);
             using (var entities = entityManager.UniversalQuery.ToEntityArray(Allocator.Temp))
                 ids.Resolve(entityManager, entities);
-            if (world == World.DefaultGameObjectInjectionWorld)
-                _captureKeys = ids.Keys;
+            _captureKeys = ids.Keys;
 
             writer.Write(world.Name);
             writer.Write(ids.Sequence);
@@ -133,6 +145,9 @@ namespace Nerdova.Blackbox.Entities
                 var chunkEntities = chunk.GetNativeArray(entityHandle);
                 using var types = chunk.Archetype.GetComponentTypes(Allocator.Temp);
                 var captured = types.Where(type => !type.IsChunkComponent).ToArray();
+                foreach (var type in types)
+                    if (type.IsChunkComponent)
+                        report.Add(TypeManager.GetType(type.TypeIndex)?.Name ?? "Chunk component", "chunk components are not captured; left as they are on restore");
                 for (var index = 0; index < chunk.Count; index++)
                 {
                     writer.Write(ids.Keys[chunkEntities[index]]);
@@ -271,6 +286,7 @@ namespace Nerdova.Blackbox.Entities
 
             DestroyExtras(entityManager, records, byKey, ids);
             var created = PairOrCreate(entityManager, records, byKey, unbound, ids, sameSession);
+            _restoreEntities = byKey;
 
             foreach (var record in records)
                 MatchComponents(entityManager, byKey[record.Key], record, report);
@@ -297,8 +313,6 @@ namespace Nerdova.Blackbox.Entities
             }
 
             ids.Sequence = sequence;
-            if (world == World.DefaultGameObjectInjectionWorld)
-                _restoreEntities = byKey;
         }
 
         private static void DestroyExtras(EntityManager entityManager, List<EntityRecord> records, Dictionary<Hash128, Entity> byKey, WorldIds ids)

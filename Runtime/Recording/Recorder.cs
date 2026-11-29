@@ -253,7 +253,7 @@ namespace Nerdova.Blackbox
             var oldest = recording.FirstFrame;
             for (var i = 0; i < recording.Frames.Count && recording.Frames[i].Time < cutoff; i++)
                 oldest = recording.Frames[i].Number;
-            recording.Trim(oldest);
+            recording.Trim(oldest, Features.IsEnabled(BlackboxFeature.Keyframes));
             foreach (var trace in Traces)
                 trace.Trim(recording.FirstFrame);
             ForgetDestroyedTracks(state.TrackIndices);
@@ -271,7 +271,7 @@ namespace Nerdova.Blackbox
             List<SnapshotId> destroyed = null;
             foreach (var id in trackIndices.Keys)
                 if (id == null)
-                    (destroyed ??= new List<SnapshotId>()).Add(id);
+                    (destroyed ??= new()).Add(id);
             if (destroyed != null)
                 foreach (var id in destroyed)
                     trackIndices.Remove(id);

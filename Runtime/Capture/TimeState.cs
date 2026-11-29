@@ -6,10 +6,10 @@ namespace Nerdova.Blackbox.Capture
     // Time.time and Time.frameCount cannot be set, so they are recorded for reference only.
     internal sealed class TimeState
     {
-        float _timeScale;
-        float _fixedDeltaTime;
-        float _captureDeltaTime;
-        Random.State _random;
+        private float _timeScale;
+        private float _fixedDeltaTime;
+        private float _captureDeltaTime;
+        private Random.State _random;
 
         public static void Write(SnapshotWriter writer, FieldWriter fields)
         {

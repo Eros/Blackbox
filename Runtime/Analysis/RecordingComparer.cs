@@ -545,7 +545,8 @@ namespace Nerdova.Blackbox.Analysis
         {
             const double tolerance = 1e-6;
             var frames = recording.Frames;
-            int low = 0, high = frames.Count - 1;
+            var low = 0;
+            var high = frames.Count - 1;
             while (low < high)
             {
                 var middle = (low + high + 1) / 2;

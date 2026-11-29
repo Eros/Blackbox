@@ -3,8 +3,8 @@
   "version": "1.0.0",
   "displayName": "Blackbox",
   "description": "Captures gameplay state while you debug, restores it as save states you can keep playing from, and turns captures into tests.",
-  "unity": "6000.0",
-  "license": "SEE LICENSE IN LICENSE.md",
+  "unity": "6000.3",
+  "unityRelease": "0f1",
   "keywords": [
     "debugging",
     "save state",

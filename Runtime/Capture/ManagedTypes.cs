@@ -52,12 +52,12 @@ namespace Nerdova.Blackbox.Capture
 
     internal static class ManagedTypes
     {
-        const BindingFlags InstanceFields = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly;
+        private const BindingFlags InstanceFields = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly;
 
-        static readonly Dictionary<Type, ValueKind> ValueKinds = new();
-        static readonly Dictionary<Type, ManagedKind> ManagedKinds = new();
-        static readonly Dictionary<Type, bool> NativeHandles = new();
-        static readonly Dictionary<Assembly, bool> EngineAssemblies = new();
+        private static readonly Dictionary<Type, ValueKind> ValueKinds = new();
+        private static readonly Dictionary<Type, ManagedKind> ManagedKinds = new();
+        private static readonly Dictionary<Type, bool> NativeHandles = new();
+        private static readonly Dictionary<Assembly, bool> EngineAssemblies = new();
 
         public static ValueKind KindOf(Type type)
         {
@@ -88,7 +88,7 @@ namespace Nerdova.Blackbox.Capture
             return engine;
         }
 
-        static ValueKind Classify(Type type)
+        private static ValueKind Classify(Type type)
         {
             if (ValueHandler.TryGet(type, out _))
                 return ValueKind.Custom;
@@ -135,7 +135,7 @@ namespace Nerdova.Blackbox.Capture
             return ValueKind.Managed;
         }
 
-        static ManagedKind ClassifyManaged(Type type)
+        private static ManagedKind ClassifyManaged(Type type)
         {
             if (type == typeof(string))
                 return ManagedKind.String;
@@ -161,9 +161,9 @@ namespace Nerdova.Blackbox.Capture
                 : ManagedKind.Class;
         }
 
-        static bool IsSupported(Type type) => KindOf(type) is not (ValueKind.Unsupported or ValueKind.Skip);
+        private static bool IsSupported(Type type) => KindOf(type) is not (ValueKind.Unsupported or ValueKind.Skip);
 
-        static bool HasNativeHandle(Type type)
+        private static bool HasNativeHandle(Type type)
         {
             if (NativeHandles.TryGetValue(type, out var result))
                 return result;

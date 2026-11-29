@@ -14,9 +14,9 @@ namespace Nerdova.Blackbox.Tests
 {
     public class SaveStateTests
     {
-        readonly List<string> _files = new();
-        GameObject _walkerPrefab;
-        GameObject _cratePrefab;
+        private readonly List<string> _files = new();
+        private GameObject _walkerPrefab;
+        private GameObject _cratePrefab;
 
         [SetUp]
         public void SetUp()
@@ -192,9 +192,9 @@ namespace Nerdova.Blackbox.Tests
             Assert.Less(restoreMs, 100.0, "save-state restore budget from the design document");
         }
 
-        static Hash128 KeyOf(Component component) => component.GetComponent<SnapshotId>().Key;
+        private static Hash128 KeyOf(Component component) => component.GetComponent<SnapshotId>().Key;
 
-        static GameObject Template(string name, params System.Type[] components)
+        private static GameObject Template(string name, params System.Type[] components)
         {
             var template = new GameObject(name);
             template.SetActive(false);
@@ -203,7 +203,7 @@ namespace Nerdova.Blackbox.Tests
             return template;
         }
 
-        Walker SpawnWalker(Vector3 position, Vector3 velocity)
+        private Walker SpawnWalker(Vector3 position, Vector3 velocity)
         {
             var walker = Blackbox.Spawn(_walkerPrefab, position, Quaternion.identity).GetComponent<Walker>();
             walker.velocity = velocity;

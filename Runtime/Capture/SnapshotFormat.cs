@@ -15,7 +15,7 @@ namespace Nerdova.Blackbox.Capture
         private const int FirstVersionWithNetwork = 4;
         public const string DontDestroyOnLoadScene = "DontDestroyOnLoad";
 
-        const int Magic = 0x584F4242;
+        private const int Magic = 0x584F4242;
 
         public static void WriteHeader(SnapshotWriter writer, string name)
         {

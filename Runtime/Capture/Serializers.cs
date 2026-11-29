@@ -69,7 +69,7 @@ namespace Nerdova.Blackbox.Capture
             return enabled;
         }
 
-        public static void Write(SerializerKind kind, Component component, SnapshotWriter writer, FieldWriter fields)
+        public static void Write(SerializerKind kind, Component component, SnapshotWriter writer, FieldWriter fields, CoverageReport report)
         {
             switch (kind)
             {
@@ -83,7 +83,7 @@ namespace Nerdova.Blackbox.Capture
                     WriteRigidbody2D((Rigidbody2D)component, writer);
                     break;
                 case SerializerKind.Animator:
-                    WriteAnimator((Animator)component, writer);
+                    WriteAnimator((Animator)component, writer, report);
                     break;
                 case SerializerKind.Fields:
                     fields.WriteMembers(component, component.GetType());
@@ -113,9 +113,9 @@ namespace Nerdova.Blackbox.Capture
             }
         }
 
-        static byte State(bool enabled) => enabled ? (byte)2 : (byte)1;
+        private static byte State(bool enabled) => enabled ? (byte)2 : (byte)1;
 
-        static void WriteTransform(Transform transform, SnapshotWriter writer)
+        private static void WriteTransform(Transform transform, SnapshotWriter writer)
         {
             writer.Write(transform.localPosition);
             writer.Write(transform.localRotation);
@@ -131,7 +131,7 @@ namespace Nerdova.Blackbox.Capture
             writer.Write(rect.anchoredPosition);
         }
 
-        static void ReadTransform(Transform transform, SnapshotReader reader)
+        private static void ReadTransform(Transform transform, SnapshotReader reader)
         {
             transform.SetLocalPositionAndRotation(reader.ReadVector3(), reader.ReadQuaternion());
             transform.localScale = reader.ReadVector3();
@@ -144,7 +144,7 @@ namespace Nerdova.Blackbox.Capture
             rect.anchoredPosition = reader.ReadVector2();
         }
 
-        static void WriteRigidbody(Rigidbody body, SnapshotWriter writer)
+        private static void WriteRigidbody(Rigidbody body, SnapshotWriter writer)
         {
             writer.Write(body.position);
             writer.Write(body.rotation);
@@ -154,7 +154,7 @@ namespace Nerdova.Blackbox.Capture
             writer.Write(body.IsSleeping());
         }
 
-        static void ReadRigidbody(Rigidbody body, SnapshotReader reader)
+        private static void ReadRigidbody(Rigidbody body, SnapshotReader reader)
         {
             var position = reader.ReadVector3();
             var rotation = reader.ReadQuaternion();
@@ -178,7 +178,7 @@ namespace Nerdova.Blackbox.Capture
                 body.WakeUp();
         }
 
-        static void WriteRigidbody2D(Rigidbody2D body, SnapshotWriter writer)
+        private static void WriteRigidbody2D(Rigidbody2D body, SnapshotWriter writer)
         {
             writer.Write(body.position);
             writer.Write(body.rotation);
@@ -188,7 +188,7 @@ namespace Nerdova.Blackbox.Capture
             writer.Write(body.IsSleeping());
         }
 
-        static void ReadRigidbody2D(Rigidbody2D body, SnapshotReader reader)
+        private static void ReadRigidbody2D(Rigidbody2D body, SnapshotReader reader)
         {
             var position = reader.ReadVector2();
             var rotation = reader.ReadSingle();
@@ -213,13 +213,15 @@ namespace Nerdova.Blackbox.Capture
         }
 
         // Transitions in progress are not captured; each layer resumes in its current state at the captured time.
-        static void WriteAnimator(Animator animator, SnapshotWriter writer)
+        private static void WriteAnimator(Animator animator, SnapshotWriter writer, CoverageReport report)
         {
             var ready = animator.isInitialized && animator.runtimeAnimatorController != null;
             var layers = ready ? animator.layerCount : 0;
             writer.Write(layers);
             for (var i = 0; i < layers; i++)
             {
+                if (animator.IsInTransition(i))
+                    report.Add($"{animator.name}.Animator", "is partway through a transition; it resumes in the state it was leaving");
                 var state = animator.GetCurrentAnimatorStateInfo(i);
                 writer.Write(state.fullPathHash);
                 writer.Write(state.normalizedTime);
@@ -247,7 +249,7 @@ namespace Nerdova.Blackbox.Capture
             }
         }
 
-        static void ReadAnimator(Animator animator, SnapshotReader reader, CoverageReport report)
+        private static void ReadAnimator(Animator animator, SnapshotReader reader, CoverageReport report)
         {
             var ready = animator.isInitialized && animator.runtimeAnimatorController != null;
             var layers = reader.ReadInt32();

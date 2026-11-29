@@ -12,13 +12,13 @@ namespace Nerdova.Blackbox.Capture
         // Returned when a value cannot be resolved, so the live value is left in place instead of being overwritten.
         public static readonly object KeepCurrent = new();
 
-        static readonly Dictionary<Type, (MethodInfo Clear, MethodInfo Add)> SetMethods = new();
+        private static readonly Dictionary<Type, (MethodInfo Clear, MethodInfo Add)> SetMethods = new();
 
-        readonly SnapshotReader _reader;
-        readonly CoverageReport _report;
-        readonly RestoreScope _scope;
-        readonly List<PoolEntry> _pool = new();
-        readonly HashSet<object> _claimed = new(ReferenceComparer.Instance);
+        private readonly SnapshotReader _reader;
+        private readonly CoverageReport _report;
+        private readonly RestoreScope _scope;
+        private readonly List<PoolEntry> _pool = new();
+        private readonly HashSet<object> _claimed = new(ReferenceComparer.Instance);
 
         public FieldReader(SnapshotReader reader, CoverageReport report, RestoreScope scope)
         {
@@ -82,7 +82,7 @@ namespace Nerdova.Blackbox.Capture
             }
         }
 
-        void ReadMember(object target, Type type, TypeLayout layout, string name, int typeHash)
+        private void ReadMember(object target, Type type, TypeLayout layout, string name, int typeHash)
         {
             if (!layout.TryGetMember(name, out var member))
             {
@@ -108,7 +108,7 @@ namespace Nerdova.Blackbox.Capture
             }
         }
 
-        object ReadValue(ValueKind kind, Type type, object current, string subject)
+        private object ReadValue(ValueKind kind, Type type, object current, string subject)
         {
             switch (kind)
             {
@@ -156,7 +156,7 @@ namespace Nerdova.Blackbox.Capture
             }
         }
 
-        object ReadObject(Type expected, string subject)
+        private object ReadObject(Type expected, string subject)
         {
             var kind = (RefKind)_reader.ReadByte();
             Object result;
@@ -199,7 +199,7 @@ namespace Nerdova.Blackbox.Capture
             return KeepCurrent;
         }
 
-        object ReadManaged(object current, string subject)
+        private object ReadManaged(object current, string subject)
         {
             var id = _reader.ReadInt32();
             switch (id)
@@ -220,7 +220,7 @@ namespace Nerdova.Blackbox.Capture
         }
 
         // Reuses the live instance when it has the captured type, so references held outside the capture stay valid.
-        object Instance(int id, object current)
+        private object Instance(int id, object current)
         {
             var entry = _pool[id];
             if (entry.Created)
@@ -238,7 +238,7 @@ namespace Nerdova.Blackbox.Capture
             return entry.Instance;
         }
 
-        bool CanReuse(PoolEntry entry, object current)
+        private bool CanReuse(PoolEntry entry, object current)
         {
             if (current == null || current.GetType() != entry.Type || _claimed.Contains(current))
                 return false;
@@ -262,7 +262,7 @@ namespace Nerdova.Blackbox.Capture
             }
         }
 
-        object Create(PoolEntry entry)
+        private object Create(PoolEntry entry)
         {
             var saved = _reader.Position;
             try
@@ -293,7 +293,7 @@ namespace Nerdova.Blackbox.Capture
             }
         }
 
-        void Fill(object instance, Type type)
+        private void Fill(object instance, Type type)
         {
             var subject = type.Name;
             switch (ManagedTypes.ManagedKindOf(type))
@@ -368,22 +368,22 @@ namespace Nerdova.Blackbox.Capture
             }
         }
 
-        static object CreateObject(Type type)
+        private static object CreateObject(Type type)
         {
             var constructor = type.GetConstructor(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic, null, Type.EmptyTypes, null);
             return constructor != null ? constructor.Invoke(null) : FormatterServices.GetUninitializedObject(type);
         }
 
-        static object DefaultOf(Type type) => type.IsValueType ? Activator.CreateInstance(type) : null;
+        private static object DefaultOf(Type type) => type.IsValueType ? Activator.CreateInstance(type) : null;
 
-        static (MethodInfo Clear, MethodInfo Add) SetMethodsOf(Type type)
+        private static (MethodInfo Clear, MethodInfo Add) SetMethodsOf(Type type)
         {
             if (!SetMethods.TryGetValue(type, out var methods))
                 SetMethods[type] = methods = (type.GetMethod("Clear"), type.GetMethod("Add"));
             return methods;
         }
 
-        sealed class PoolEntry
+        private sealed class PoolEntry
         {
             public PoolEntry(string typeName, Type type, long start)
             {

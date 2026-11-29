@@ -46,7 +46,7 @@ namespace Nerdova.Blackbox.Replay
         {
             get
             {
-                long bytes = Frames.Count * 40L + Poses.Count * 32L;
+                var bytes = Frames.Count * 40L + Poses.Count * 32L;
                 foreach (var keyframe in Keyframes)
                     bytes += keyframe.Snapshot.SizeInBytes;
                 foreach (var samples in Metrics.Values)
@@ -92,12 +92,15 @@ namespace Nerdova.Blackbox.Replay
             return found;
         }
 
-        // Drops whole keyframe intervals older than the window, so the buffer always starts on a keyframe. A buffer recorded
-        // without keyframes is cut at the frame itself.
-        public void Trim(int oldestFrameToKeep)
+        // Drops whole keyframe intervals older than the window, so the buffer always starts on a keyframe. With keyframes
+        // off, no later keyframe will arrive to cut at, so the buffer is cut at the frame itself.
+        public void Trim(int oldestFrameToKeep, bool startOnKeyframe = true)
         {
+            if (!startOnKeyframe)
+                Keyframes.RemoveAll(keyframe => keyframe.Frame < oldestFrameToKeep);
+
             int firstKept;
-            if (Keyframes.Count == 0)
+            if (!startOnKeyframe || Keyframes.Count == 0)
             {
                 firstKept = oldestFrameToKeep;
             }

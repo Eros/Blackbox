@@ -17,6 +17,8 @@ namespace Nerdova.Blackbox.Tests
         private GameObject _bug;
         private string _file;
         private bool _errorCapture;
+        private int _keyframeInterval;
+        private float _keyframeSeconds;
 
         [SetUp]
         public void SetUp()
@@ -25,6 +27,8 @@ namespace Nerdova.Blackbox.Tests
             ErrorCapture.Enabled = false;
             Countdown.FiredOnFrames.Clear();
             Recorder.Clear();
+            _keyframeInterval = Recorder.KeyframeInterval;
+            _keyframeSeconds = Recorder.KeyframeSeconds;
             Recorder.KeyframeInterval = 10;
             Recorder.KeyframeSeconds = float.MaxValue;
             Recorder.Enabled = true;
@@ -36,9 +40,11 @@ namespace Nerdova.Blackbox.Tests
             ErrorCapture.Enabled = _errorCapture;
             yield return Timeline.Exit();
             Recorder.Enabled = false;
-            Recorder.KeyframeInterval = 0;
-            Recorder.KeyframeSeconds = 0.5f;
+            Recorder.KeyframeInterval = _keyframeInterval;
+            Recorder.KeyframeSeconds = _keyframeSeconds;
             Recorder.Clear();
+            Drifter.Speed = 1f;
+            Drifter.TickStep = 1;
             Object.Destroy(_bug);
             if (_file != null)
                 File.Delete(_file);
@@ -178,7 +184,7 @@ namespace Nerdova.Blackbox.Tests
             _file = Blackbox.SaveRecording("test-divergence");
             Recorder.Enabled = false;
 
-            string failure = "not run";
+            var failure = "not run";
             yield return BlackboxAssert.Divergence(_file, -1, message => failure = message);
             Assert.IsNull(failure, "unchanged code re-simulates the recording exactly");
 
@@ -191,7 +197,6 @@ namespace Nerdova.Blackbox.Tests
             yield return BlackboxAssert.Divergence(_file, -1, message => failure = message);
             StringAssert.Contains("Drifter is", failure);
             StringAssert.Contains("off its recorded path", failure);
-            Drifter.Speed = 1f;
         }
 
         [UnityTest]

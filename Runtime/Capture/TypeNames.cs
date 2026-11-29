@@ -5,8 +5,8 @@ namespace Nerdova.Blackbox.Capture
 {
     internal static class TypeNames
     {
-        static readonly Dictionary<Type, string> Names = new();
-        static readonly Dictionary<string, Type> Types = new();
+        private static readonly Dictionary<Type, string> Names = new();
+        private static readonly Dictionary<string, Type> Types = new();
 
         public static string Of(Type type)
         {

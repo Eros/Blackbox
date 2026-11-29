@@ -10,7 +10,7 @@ namespace Nerdova.Blackbox.Capture
 {
     internal static class SnapshotRestore
     {
-        static readonly SerializerKind[] Phases =
+        private static readonly SerializerKind[] Phases =
         {
             SerializerKind.Transform,
             SerializerKind.Rigidbody,
@@ -72,7 +72,7 @@ namespace Nerdova.Blackbox.Capture
             return false;
         }
 
-        static HashSet<string> ReadScenes(SnapshotReader reader)
+        private static HashSet<string> ReadScenes(SnapshotReader reader)
         {
             var scenes = new HashSet<string> { SnapshotFormat.DontDestroyOnLoadScene };
             var count = reader.ReadInt32();
@@ -85,7 +85,7 @@ namespace Nerdova.Blackbox.Capture
             return scenes;
         }
 
-        static HashSet<Hash128> ReadKeys(SnapshotReader reader)
+        private static HashSet<Hash128> ReadKeys(SnapshotReader reader)
         {
             var keys = new HashSet<Hash128>();
             var count = reader.ReadInt32();
@@ -94,7 +94,7 @@ namespace Nerdova.Blackbox.Capture
             return keys;
         }
 
-        static List<(string Key, long Start)> ReadSystems(SnapshotReader reader)
+        private static List<(string Key, long Start)> ReadSystems(SnapshotReader reader)
         {
             var systems = new List<(string Key, long Start)>();
             var count = reader.ReadInt32();
@@ -103,7 +103,7 @@ namespace Nerdova.Blackbox.Capture
             return systems;
         }
 
-        static List<RootRecord> ReadRoots(SnapshotReader reader, RestoreScope scope)
+        private static List<RootRecord> ReadRoots(SnapshotReader reader, RestoreScope scope)
         {
             var roots = new List<RootRecord>();
             var count = reader.ReadInt32();
@@ -138,7 +138,7 @@ namespace Nerdova.Blackbox.Capture
             return roots;
         }
 
-        static NodeRecord ReadNode(SnapshotReader reader)
+        private static NodeRecord ReadNode(SnapshotReader reader)
         {
             var node = new NodeRecord { Path = reader.ReadName(), Active = reader.ReadBoolean() };
             var count = reader.ReadInt32();
@@ -160,7 +160,7 @@ namespace Nerdova.Blackbox.Capture
             return node;
         }
 
-        static bool Respawn(List<RootRecord> roots, RestoreScope scope, CoverageReport report)
+        private static bool Respawn(List<RootRecord> roots, RestoreScope scope, CoverageReport report)
         {
             var respawned = false;
             foreach (var root in roots.Where(root => !root.Embedded && !scope.Ids.ContainsKey(root.Key)))
@@ -186,7 +186,7 @@ namespace Nerdova.Blackbox.Capture
             return respawned;
         }
 
-        static void Reparent(List<RootRecord> roots, RestoreScope scope, CoverageReport report)
+        private static void Reparent(List<RootRecord> roots, RestoreScope scope, CoverageReport report)
         {
             foreach (var root in roots.Where(root => !root.Embedded))
             {
@@ -213,7 +213,7 @@ namespace Nerdova.Blackbox.Capture
             }
         }
 
-        static void MoveToScene(GameObject gameObject, RootRecord root)
+        private static void MoveToScene(GameObject gameObject, RootRecord root)
         {
             if (gameObject.scene.name == root.SceneName)
                 return;
@@ -229,7 +229,7 @@ namespace Nerdova.Blackbox.Capture
                 SceneManager.MoveGameObjectToScene(gameObject, scene);
         }
 
-        static void DestroyExtras(List<RootRecord> roots, HashSet<Hash128> filteredKeys, HashSet<string> scenes, RestoreScope scope)
+        private static void DestroyExtras(List<RootRecord> roots, HashSet<Hash128> filteredKeys, HashSet<string> scenes, RestoreScope scope)
         {
             var recorded = new HashSet<Hash128>(roots.Select(root => root.Key));
             foreach (var (key, id) in scope.Ids)
@@ -241,7 +241,7 @@ namespace Nerdova.Blackbox.Capture
             }
         }
 
-        static bool ApplyActiveState(List<RootRecord> roots, RestoreScope scope, CoverageReport report)
+        private static bool ApplyActiveState(List<RootRecord> roots, RestoreScope scope, CoverageReport report)
         {
             var woke = false;
             foreach (var root in roots)
@@ -273,7 +273,7 @@ namespace Nerdova.Blackbox.Capture
             return woke;
         }
 
-        static bool Resolve(ComponentRecord record, GameObject gameObject, CoverageReport report)
+        private static bool Resolve(ComponentRecord record, GameObject gameObject, CoverageReport report)
         {
             var type = TypeNames.Resolve(record.TypeName);
             record.Target = type != null ? ComponentLookup.Find(gameObject, type, record.Occurrence) : null;
@@ -284,7 +284,7 @@ namespace Nerdova.Blackbox.Capture
             return false;
         }
 
-        static void ApplyComponents(List<ComponentRecord> components, SnapshotReader reader, FieldReader fields, CoverageReport report)
+        private static void ApplyComponents(List<ComponentRecord> components, SnapshotReader reader, FieldReader fields, CoverageReport report)
         {
             foreach (var phase in Phases)
             {
@@ -318,7 +318,7 @@ namespace Nerdova.Blackbox.Capture
             fields.FillPool();
         }
 
-        static void ApplyCustom(List<ComponentRecord> components, List<(string Key, long Start)> systems, SnapshotReader reader, CoverageReport report)
+        private static void ApplyCustom(List<ComponentRecord> components, List<(string Key, long Start)> systems, SnapshotReader reader, CoverageReport report)
         {
             foreach (var component in components)
                 if (component.CustomStart >= 0 && component.Target is ISnapshotable custom)
@@ -333,7 +333,7 @@ namespace Nerdova.Blackbox.Capture
             }
         }
 
-        static void RestoreSections(List<(string Key, long Start)> sections, SnapshotReader reader, FieldReader fields, bool sameSession, CoverageReport report)
+        private static void RestoreSections(List<(string Key, long Start)> sections, SnapshotReader reader, FieldReader fields, bool sameSession, CoverageReport report)
         {
             foreach (var (key, start) in sections)
             {
@@ -355,7 +355,7 @@ namespace Nerdova.Blackbox.Capture
             }
         }
 
-        static void RestoreCustom(ISnapshotable custom, long start, SnapshotReader reader, string subject, CoverageReport report)
+        private static void RestoreCustom(ISnapshotable custom, long start, SnapshotReader reader, string subject, CoverageReport report)
         {
             reader.Position = start;
             try
@@ -368,7 +368,7 @@ namespace Nerdova.Blackbox.Capture
             }
         }
 
-        static void Notify(List<ComponentRecord> components)
+        private static void Notify(List<ComponentRecord> components)
         {
             var listeners = components.Select(component => component.Target).OfType<ISnapshotRestoredListener>()
                 .Concat(Blackbox.Systems.Values.OfType<ISnapshotRestoredListener>());

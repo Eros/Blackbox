@@ -7,8 +7,8 @@ namespace Nerdova.Blackbox.Capture
 {
     internal sealed class MemberLayout
     {
-        readonly FieldInfo _field;
-        readonly PropertyInfo _property;
+        private readonly FieldInfo _field;
+        private readonly PropertyInfo _property;
 
         public MemberLayout(string name, Type type, Type declaringType, FieldInfo field, PropertyInfo property)
         {
@@ -41,7 +41,7 @@ namespace Nerdova.Blackbox.Capture
                 _property.SetValue(target, value);
         }
 
-        static int StableHash(string text)
+        private static int StableHash(string text)
         {
             unchecked
             {
@@ -57,13 +57,13 @@ namespace Nerdova.Blackbox.Capture
     // properties are captured only with [Snapshot]. Members the codec cannot handle are listed for the coverage report.
     internal sealed class TypeLayout
     {
-        const BindingFlags DeclaredMembers = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly;
+        private const BindingFlags DeclaredMembers = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly;
 
-        static readonly Dictionary<Type, TypeLayout> Cache = new();
+        private static readonly Dictionary<Type, TypeLayout> Cache = new();
 
-        readonly Dictionary<string, MemberLayout> _byName = new();
+        private readonly Dictionary<string, MemberLayout> _byName = new();
 
-        TypeLayout(Type type)
+        private TypeLayout(Type type)
         {
             var members = new List<MemberLayout>();
             for (var current = type; IsCapturedLevel(current, type); current = current.BaseType)
@@ -96,7 +96,7 @@ namespace Nerdova.Blackbox.Capture
 
         public bool TryGetMember(string name, out MemberLayout member) => _byName.TryGetValue(name, out member);
 
-        void Consider(List<MemberLayout> members, Type declaringType, string name, Type memberType, FieldInfo field, PropertyInfo property, bool excluded)
+        private void Consider(List<MemberLayout> members, Type declaringType, string name, Type memberType, FieldInfo field, PropertyInfo property, bool excluded)
         {
             if (excluded || memberType.IsDefined(typeof(NoSnapshotAttribute), false))
                 return;
@@ -116,7 +116,7 @@ namespace Nerdova.Blackbox.Capture
             _byName.Add(uniqueName, member);
         }
 
-        static bool IsCapturedLevel(Type level, Type root) =>
+        private static bool IsCapturedLevel(Type level, Type root) =>
             level != null && level != typeof(object) && level != typeof(ValueType) && level != typeof(MonoBehaviour)
             && level != typeof(ScriptableObject) && (level == root || !ManagedTypes.IsEngineAssembly(level.Assembly));
     }

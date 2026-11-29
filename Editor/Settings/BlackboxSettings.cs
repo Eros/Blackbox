@@ -23,7 +23,6 @@ namespace Nerdova.Blackbox.Editor.Settings
         // Project defaults: the features a developer gets until they change their own.
         public List<string> DisabledFeatures => _disabledFeatures;
 
-        // Presets saved by the team, next to the built-in ones.
         public List<NamedPreset> Presets => _presets;
 
         public string FileNamePattern

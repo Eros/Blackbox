@@ -1,5 +1,6 @@
 using System.Collections;
 using System.Linq;
+using Nerdova.Blackbox.Core;
 using Nerdova.Blackbox.Replay;
 using NUnit.Framework;
 using UnityEngine;
@@ -10,13 +11,21 @@ namespace Nerdova.Blackbox.Tests
 {
     public class FeatureTests
     {
+        private static readonly BlackboxFeature[] AllFeatures = (BlackboxFeature[])System.Enum.GetValues(typeof(BlackboxFeature));
+
         private GameObject _mover;
+        private bool _active;
+        private bool[] _features;
 
         [SetUp]
         public void SetUp()
         {
+            _active = Blackbox.Active;
+            _features = AllFeatures.Select(Features.IsSet).ToArray();
             Recorder.Clear();
             Recorder.Enabled = true;
+            Blackbox.Active = true;
+            Blackbox.ApplyPreset(BlackboxPreset.Full);
             _mover = new GameObject("Mover", typeof(SnapshotId), typeof(Walker));
             _mover.GetComponent<Walker>().velocity = Vector3.right;
         }
@@ -24,8 +33,9 @@ namespace Nerdova.Blackbox.Tests
         [UnityTearDown]
         public IEnumerator TearDown()
         {
-            Blackbox.Active = true;
-            Blackbox.ApplyPreset(BlackboxPreset.Full);
+            Blackbox.Active = _active;
+            for (var i = 0; i < AllFeatures.Length; i++)
+                Blackbox.SetEnabled(AllFeatures[i], _features[i]);
             yield return Timeline.Exit();
             Recorder.Enabled = false;
             Recorder.Clear();

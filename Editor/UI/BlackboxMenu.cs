@@ -9,23 +9,23 @@ namespace Nerdova.Blackbox.Editor.UI
     // Hotkeys are rebindable in Edit > Shortcuts under Main Menu/Tools/Blackbox.
     internal static class BlackboxMenu
     {
-        const string Root = "Tools/Blackbox/";
-        const string SaveStateItem = Root + "Save State _F5";
-        const string LoadStateItem = Root + "Load Latest State _F9";
-        const string PlayFromStateItem = Root + "Play From Latest State";
-        const string PlayFromStateKey = "Nerdova.Blackbox.PlayFromState";
+        private const string Root = "Tools/Blackbox/";
+        private const string SaveStateItem = Root + "Save State _F5";
+        private const string LoadStateItem = Root + "Load Latest State _F9";
+        private const string PlayFromStateItem = Root + "Play From Latest State";
+        private const string PlayFromStateKey = "Nerdova.Blackbox.PlayFromState";
 
         [MenuItem(SaveStateItem, false, 0)]
         internal static void SaveState() => Blackbox.SaveState();
 
         [MenuItem(SaveStateItem, true)]
-        static bool CanSaveState() => EditorApplication.isPlaying;
+        private static bool CanSaveState() => EditorApplication.isPlaying;
 
         [MenuItem(LoadStateItem, false, 1)]
         internal static void LoadLatestState() => Blackbox.LoadState(LatestStateName(), true);
 
         [MenuItem(LoadStateItem, true)]
-        static bool CanLoadLatestState() => EditorApplication.isPlaying && LatestStateName() != null;
+        private static bool CanLoadLatestState() => EditorApplication.isPlaying && LatestStateName() != null;
 
         [MenuItem(PlayFromStateItem, false, 2)]
         internal static void PlayFromLatestState() => PlayFromState(LatestStateName());
@@ -43,10 +43,10 @@ namespace Nerdova.Blackbox.Editor.UI
         }
 
         [MenuItem(PlayFromStateItem, true)]
-        static bool CanPlayFromLatestState() => !EditorApplication.isPlaying && LatestStateName() != null;
+        private static bool CanPlayFromLatestState() => !EditorApplication.isPlaying && LatestStateName() != null;
 
         [InitializeOnLoadMethod]
-        static void LoadStateOnEnteringPlayMode() => EditorApplication.playModeStateChanged += change =>
+        private static void LoadStateOnEnteringPlayMode() => EditorApplication.playModeStateChanged += change =>
         {
             var name = SessionState.GetString(PlayFromStateKey, string.Empty);
             if (change != PlayModeStateChange.EnteredPlayMode || name.Length == 0)
@@ -77,11 +77,14 @@ namespace Nerdova.Blackbox.Editor.UI
             EditorUtility.RevealInFinder(path);
         }
 
-        internal static void SaveRecording() =>
-            Debug.Log($"Blackbox saved the recording to {Blackbox.SaveRecording()}");
+        internal static void SaveRecording()
+        {
+            if (Blackbox.SaveRecording() is { } path)
+                Debug.Log($"Blackbox saved the recording to {path}");
+        }
 
         [MenuItem(Root + "Add SnapshotId to All Prefabs", false, 40)]
-        static void AddSnapshotIdToAllPrefabs() => SnapshotIdAssigner.AssignAllPrefabs();
+        private static void AddSnapshotIdToAllPrefabs() => SnapshotIdAssigner.AssignAllPrefabs();
 
         internal static string LatestStateName()
         {

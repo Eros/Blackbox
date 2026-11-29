@@ -37,7 +37,8 @@ namespace Nerdova.Blackbox
         /// <summary>
         /// Saves a bundle to <see cref="Blackbox.CaptureDirectory"/>, named from <see cref="Blackbox.FileNamePattern"/> unless
         /// a name is given. The screenshot needs the end of the frame, so the file is written then; yield on the result to
-        /// wait for it. Batch mode has no screen to capture and saves without one.
+        /// wait for it. Batch mode has no screen to capture and saves without one. Saves nothing on a peer that does not
+        /// capture under <see cref="Blackbox.NetworkCaptureMode"/>.
         /// </summary>
         public static Coroutine Save(string note = null, string name = null) =>
             BlackboxRunner.Instance.StartCoroutine(SaveRoutine(note, name));
@@ -52,6 +53,9 @@ namespace Nerdova.Blackbox
 
         private static IEnumerator SaveRoutine(string note, string name)
         {
+            if (Blackbox.RefusesToSave("a bug bundle"))
+                yield break;
+
             Texture2D screenshot = null;
             if (!Application.isBatchMode)
             {

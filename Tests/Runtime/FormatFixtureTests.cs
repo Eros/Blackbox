@@ -44,6 +44,7 @@ namespace Nerdova.Blackbox.Tests
         {
             var path = Path.Combine(Path.GetTempPath(), "blackbox-compressed", "format-v3.snap");
             var original = Snapshot.Load(Path.Combine(Fixtures, "format-v3.snap"));
+            var compress = Blackbox.CompressFiles;
             Blackbox.CompressFiles = true;
             try
             {
@@ -51,7 +52,7 @@ namespace Nerdova.Blackbox.Tests
             }
             finally
             {
-                Blackbox.CompressFiles = false;
+                Blackbox.CompressFiles = compress;
             }
 
             var bytes = File.ReadAllBytes(path);

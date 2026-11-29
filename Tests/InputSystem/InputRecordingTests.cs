@@ -14,6 +14,8 @@ namespace Nerdova.Blackbox.InputSystem.Tests
         private GameObject _mover;
         private InputSettings.BackgroundBehavior _backgroundBehavior;
         private InputSettings.EditorInputBehaviorInPlayMode _editorBehavior;
+        private int _keyframeInterval;
+        private float _keyframeSeconds;
 
         [SetUp]
         public void SetUp()
@@ -27,6 +29,8 @@ namespace Nerdova.Blackbox.InputSystem.Tests
             _keyboard = UnityEngine.InputSystem.InputSystem.AddDevice<Keyboard>("Blackbox Test Keyboard");
             KeyMover.Keyboard = _keyboard;
             Recorder.Clear();
+            _keyframeInterval = Recorder.KeyframeInterval;
+            _keyframeSeconds = Recorder.KeyframeSeconds;
             Recorder.KeyframeInterval = 10;
             Recorder.KeyframeSeconds = float.MaxValue;
             Recorder.Enabled = true;
@@ -37,8 +41,8 @@ namespace Nerdova.Blackbox.InputSystem.Tests
         {
             yield return Timeline.Exit();
             Recorder.Enabled = false;
-            Recorder.KeyframeInterval = 0;
-            Recorder.KeyframeSeconds = 0.5f;
+            Recorder.KeyframeInterval = _keyframeInterval;
+            Recorder.KeyframeSeconds = _keyframeSeconds;
             Recorder.Clear();
             Object.Destroy(_mover);
             UnityEngine.InputSystem.InputSystem.RemoveDevice(_keyboard);

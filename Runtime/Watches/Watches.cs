@@ -20,7 +20,7 @@ namespace Nerdova.Blackbox
     {
         private const float InstanceRefreshSeconds = 0.5f;
 
-        private static readonly List<ActiveWatch> FieldWatches = new();
+        internal static readonly List<ActiveWatch> FieldWatches = new();
 
         /// <summary>The recording saved most recently by a watch in this session, or null.</summary>
         public static string LastPath => State.LastPath;
@@ -104,8 +104,8 @@ namespace Nerdova.Blackbox
                 Debug.Break();
         }
 
-        // The field is read through an accessor compiled once, not looked up by reflection every frame. Live instances are
-        // found again every half second rather than every frame.
+        // The condition is compiled once against the field's own type, so checking it every frame allocates nothing. Live
+        // instances are found again every half second rather than every frame.
         private static Func<string> Compile(WatchDefinition definition, out string problem)
         {
             var type = string.IsNullOrEmpty(definition.componentType) ? null : TypeNames.Resolve(definition.componentType);
@@ -115,8 +115,8 @@ namespace Nerdova.Blackbox
                 return null;
             }
 
-            var getter = CompileGetter(type, definition.field);
-            if (getter == null)
+            var member = FindMember(type, definition.field);
+            if (member == null)
             {
                 problem = $"{type.Name} has no field or property '{definition.field}'";
                 return null;
@@ -124,7 +124,15 @@ namespace Nerdova.Blackbox
 
             problem = null;
             var number = double.TryParse(definition.value, NumberStyles.Float, CultureInfo.InvariantCulture, out var parsed) ? parsed : double.NaN;
-            Object[] instances = Array.Empty<Object>();
+            var getter = CompileGetter(member);
+            Func<Object, bool> matches = null;
+#if !ENABLE_IL2CPP
+            matches = CompilePredicate(member, definition.comparison, number);
+#endif
+            // shortcut: text and enum comparisons, and every watch under IL2CPP, box the value each check; give them typed
+            // conditions if a project watches such a field on many objects.
+            matches ??= instance => Matches(getter(instance), definition.comparison, number, definition.value);
+            var instances = Array.Empty<Object>();
             var refreshed = double.NegativeInfinity;
             return () =>
             {
@@ -138,9 +146,8 @@ namespace Nerdova.Blackbox
                 {
                     if (instance == null)
                         continue;
-                    var current = getter(instance);
-                    if (Matches(current, definition.comparison, number, definition.value))
-                        return $"{type.Name}.{definition.field} is {Describe(current)} on {((Component)instance).gameObject.name}";
+                    if (matches(instance))
+                        return $"{type.Name}.{definition.field} is {Describe(getter(instance))} on {((Component)instance).gameObject.name}";
                 }
 
                 return null;
@@ -152,9 +159,18 @@ namespace Nerdova.Blackbox
             switch (comparison)
             {
                 case WatchOperator.IsNull:
-                    return value == null || value is Object unityObject && unityObject == null;
+                    return IsNullValue(value);
                 case WatchOperator.NotFinite:
-                    return Numbers(value).Any(component => double.IsNaN(component) || double.IsInfinity(component));
+                    return value switch
+                    {
+                        float single => NotFinite(single),
+                        double precise => NotFinite(precise),
+                        Vector2 vector => NotFinite(vector.x) || NotFinite(vector.y),
+                        Vector3 vector => NotFinite(vector.x) || NotFinite(vector.y) || NotFinite(vector.z),
+                        Vector4 vector => NotFinite(vector.x) || NotFinite(vector.y) || NotFinite(vector.z) || NotFinite(vector.w),
+                        Quaternion rotation => NotFinite(rotation.x) || NotFinite(rotation.y) || NotFinite(rotation.z) || NotFinite(rotation.w),
+                        _ => false,
+                    };
             }
 
             if (value is bool flag)
@@ -178,16 +194,62 @@ namespace Nerdova.Blackbox
             return comparison == WatchOperator.Equal ? equal : comparison == WatchOperator.NotEqual && !equal;
         }
 
-        private static IEnumerable<double> Numbers(object value) => value switch
+        private static bool IsNullValue(object value) => value == null || value is Object unityObject && unityObject == null;
+
+        private static bool NotFinite(double value) => double.IsNaN(value) || double.IsInfinity(value);
+
+#if !ENABLE_IL2CPP
+        // Null when the comparison needs the boxed value: text, enums and other types Matches handles.
+        internal static Func<Object, bool> CompilePredicate(MemberInfo member, WatchOperator comparison, double number)
         {
-            float single => new double[] { single },
-            double precise => new[] { precise },
-            Vector2 vector => new double[] { vector.x, vector.y },
-            Vector3 vector => new double[] { vector.x, vector.y, vector.z },
-            Vector4 vector => new double[] { vector.x, vector.y, vector.z, vector.w },
-            Quaternion rotation => new double[] { rotation.x, rotation.y, rotation.z, rotation.w },
-            _ => Array.Empty<double>(),
-        };
+            var target = Expression.Parameter(typeof(Object));
+            var value = Expression.Variable(member is FieldInfo field ? field.FieldType : ((PropertyInfo)member).PropertyType);
+            var condition = Condition(value, comparison, number);
+            if (condition == null)
+                return null;
+            var read = Expression.Assign(value, Expression.MakeMemberAccess(Expression.Convert(target, member.DeclaringType), member));
+            return Expression.Lambda<Func<Object, bool>>(Expression.Block(new[] { value }, read, condition), target).Compile();
+        }
+
+        private static Expression Condition(Expression value, WatchOperator comparison, double number)
+        {
+            var type = value.Type;
+            switch (comparison)
+            {
+                case WatchOperator.IsNull:
+                    return type.IsValueType ? null : Expression.Call(((Func<object, bool>)IsNullValue).Method, value);
+                case WatchOperator.NotFinite:
+                    if (type == typeof(float) || type == typeof(double))
+                        return NotFiniteCall(value);
+                    if (type != typeof(Vector2) && type != typeof(Vector3) && type != typeof(Vector4) && type != typeof(Quaternion))
+                        return Expression.Constant(false);
+                    return type.GetFields(BindingFlags.Instance | BindingFlags.Public)
+                        .Select(component => NotFiniteCall(Expression.Field(value, component)))
+                        .Aggregate(Expression.OrElse);
+            }
+
+            var code = Type.GetTypeCode(type);
+            if (type.IsEnum || code < TypeCode.Boolean || code > TypeCode.Double || double.IsNaN(number))
+                return null;
+            Expression current = code == TypeCode.Boolean
+                ? Expression.Condition(value, Expression.Constant(1.0), Expression.Constant(0.0))
+                : Expression.Convert(value, typeof(double));
+            var limit = Expression.Constant(number);
+            return comparison switch
+            {
+                WatchOperator.Less => Expression.LessThan(current, limit),
+                WatchOperator.LessOrEqual => Expression.LessThanOrEqual(current, limit),
+                WatchOperator.Greater => Expression.GreaterThan(current, limit),
+                WatchOperator.GreaterOrEqual => Expression.GreaterThanOrEqual(current, limit),
+                WatchOperator.Equal => Expression.Equal(current, limit),
+                WatchOperator.NotEqual => Expression.NotEqual(current, limit),
+                _ => null,
+            };
+        }
+
+        private static Expression NotFiniteCall(Expression value) =>
+            Expression.Call(((Func<double, bool>)NotFinite).Method, Expression.Convert(value, typeof(double)));
+#endif
 
         private static string Describe(object value) => value switch
         {
@@ -198,21 +260,18 @@ namespace Nerdova.Blackbox
             _ => value.ToString(),
         };
 
-        internal static Func<object, object> CompileGetter(Type type, string memberName)
+        private static MemberInfo FindMember(Type type, string memberName)
         {
             const BindingFlags flags = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
             MemberInfo member = null;
             for (var current = type; current != null && member == null; current = current.BaseType)
                 member = (MemberInfo)current.GetField(memberName, flags | BindingFlags.DeclaredOnly)
                          ?? current.GetProperty(memberName, flags | BindingFlags.DeclaredOnly);
-            switch (member)
-            {
-                case null:
-                    return null;
-                case PropertyInfo { CanRead: false }:
-                    return null;
-            }
+            return member is PropertyInfo { CanRead: false } ? null : member;
+        }
 
+        private static Func<object, object> CompileGetter(MemberInfo member)
+        {
 #if ENABLE_IL2CPP
             return member is FieldInfo field ? field.GetValue : ((PropertyInfo)member).GetValue;
 #else

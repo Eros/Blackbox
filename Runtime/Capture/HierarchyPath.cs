@@ -42,7 +42,7 @@ namespace Nerdova.Blackbox.Capture
             return current;
         }
 
-        static void CollectChildren(Transform parent, string prefix, List<Transform> nodes, List<string> paths)
+        private static void CollectChildren(Transform parent, string prefix, List<Transform> nodes, List<string> paths)
         {
             for (var i = 0; i < parent.childCount; i++)
             {
@@ -57,7 +57,7 @@ namespace Nerdova.Blackbox.Capture
             }
         }
 
-        static string Segment(Transform parent, int index)
+        private static string Segment(Transform parent, int index)
         {
             var name = parent.GetChild(index).name;
             var occurrence = 0;
@@ -67,7 +67,7 @@ namespace Nerdova.Blackbox.Capture
             return $"{name}#{occurrence}";
         }
 
-        static Transform FindChild(Transform parent, string segment)
+        private static Transform FindChild(Transform parent, string segment)
         {
             var separator = segment.LastIndexOf('#');
             var name = segment.Substring(0, separator);

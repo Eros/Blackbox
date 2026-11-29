@@ -11,7 +11,14 @@ namespace Nerdova.Blackbox.Core
     {
         private static readonly bool[] Flags = Preset(BlackboxPreset.Full);
 
-        public static bool Active { get; private set; } = true;
+        // Release builds never install the hooks, so a shipped game pays nothing and keeps its own random sequence.
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        private static readonly bool Available = true;
+#else
+        private static readonly bool Available = false;
+#endif
+
+        public static bool Active { get; private set; } = Available;
 
         public static bool IsEnabled(BlackboxFeature feature) => Active && Flags[(int)feature];
 
@@ -26,7 +33,7 @@ namespace Nerdova.Blackbox.Core
 
         public static void SetActive(bool active)
         {
-            if (Active == active)
+            if (!Available || Active == active)
                 return;
             Active = active;
             if (!Application.isPlaying)
@@ -52,7 +59,6 @@ namespace Nerdova.Blackbox.Core
             return flags;
         }
 
-        // Removes every system of a type from the player loop, wherever it was inserted.
         public static void RemoveSystems(Type type)
         {
             var loop = PlayerLoop.GetCurrentPlayerLoop();

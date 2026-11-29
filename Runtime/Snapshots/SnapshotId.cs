@@ -17,15 +17,15 @@ namespace Nerdova.Blackbox
         internal const string PrefabGuidField = nameof(_prefabGuid);
         internal const string EmbeddedField = nameof(_embedded);
 
-        const uint SpawnKeyTag = 0x424C4B42;
+        private const uint SpawnKeyTag = 0x424C4B42;
 
-        [SerializeField] Hash128 _sceneKey;
-        [SerializeField] string _prefabGuid;
-        [SerializeField] bool _embedded;
+        [SerializeField] private Hash128 _sceneKey;
+        [SerializeField] private string _prefabGuid;
+        [SerializeField] private bool _embedded;
 
-        Hash128 _key;
-        bool _hasKey;
-        bool _claimedSceneKey;
+        private Hash128 _key;
+        private bool _hasKey;
+        private bool _claimedSceneKey;
 
         public Hash128 Key
         {
@@ -56,7 +56,7 @@ namespace Nerdova.Blackbox
 
         private static SessionState State => BlackboxSession.Current.SnapshotIdState;
 
-        void Awake()
+        private void Awake()
         {
             if (!_hasKey)
                 ResolveKey();
@@ -79,7 +79,7 @@ namespace Nerdova.Blackbox
             _activeIndex = -1;
         }
 
-        void OnDestroy()
+        private void OnDestroy()
         {
             if (_claimedSceneKey)
                 State.ClaimedSceneKeys.Remove(_key);
@@ -94,7 +94,7 @@ namespace Nerdova.Blackbox
                     child.SetKey(child.Derive(owner));
         }
 
-        void ResolveKey()
+        private void ResolveKey()
         {
             if (_embedded && TryGetOwner(out var owner))
             {
@@ -112,13 +112,13 @@ namespace Nerdova.Blackbox
             SetKey(new Hash128(SpawnKeyTag, ++State.SpawnSequence, 0u, 0u));
         }
 
-        void SetKey(Hash128 key)
+        private void SetKey(Hash128 key)
         {
             _key = key;
             _hasKey = true;
         }
 
-        void ReleaseSceneKey()
+        private void ReleaseSceneKey()
         {
             if (!_claimedSceneKey)
                 return;
@@ -126,14 +126,14 @@ namespace Nerdova.Blackbox
             _claimedSceneKey = false;
         }
 
-        Hash128 Derive(SnapshotId owner)
+        private Hash128 Derive(SnapshotId owner)
         {
             var key = owner.Key;
             key.Append(HierarchyPath.From(owner.transform, transform));
             return key;
         }
 
-        bool TryGetOwner(out SnapshotId owner)
+        private bool TryGetOwner(out SnapshotId owner)
         {
             var parent = transform.parent;
             owner = parent != null ? parent.GetComponentInParent<SnapshotId>(true) : null;

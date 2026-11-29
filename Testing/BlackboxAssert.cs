@@ -58,7 +58,9 @@ namespace Nerdova.Blackbox
             yield return Blackbox.LoadScenesFor(recording.Keyframes[0].Snapshot);
             yield return Timeline.Exit();
             Timeline.Enter(recording);
+            Blackbox.NoteFixture(recordingPath);
             var options = ResimulationOptions.StopAtDivergence | ResimulationOptions.CompareKeyframes;
+            var previousTolerance = Timeline.Tolerance;
             Timeline.Tolerance = tolerance;
             try
             {
@@ -66,13 +68,12 @@ namespace Nerdova.Blackbox
             }
             finally
             {
-                Timeline.Tolerance = Timeline.DefaultTolerance;
+                Timeline.Tolerance = previousTolerance;
             }
 
             var failure = Timeline.Diverged ? DescribeDivergence(recording, recordingPath) : null;
             if (failure != null)
                 LastDifferences = Timeline.StateDifferences.ToList();
-            Blackbox.NoteFixture(recordingPath);
             yield return Timeline.Exit();
             done(failure);
         }

@@ -18,6 +18,7 @@ namespace Nerdova.Blackbox.InputSystem
         private readonly List<FrameSpan> _frames = new();
         private readonly List<(int Frame, byte[] States)> _keyframeStates = new();
         private byte[] _events = new byte[64 * 1024];
+        private byte[] _deviceStates = new byte[4 * 1024];
         private int _length;
         private int _frameStart;
         private bool _replaying;
@@ -31,7 +32,7 @@ namespace Nerdova.Blackbox.InputSystem
         {
             get
             {
-                long bytes = _events.Length + _frames.Count * 12L;
+                var bytes = _events.Length + _frames.Count * 12L;
                 foreach (var (_, states) in _keyframeStates)
                     bytes += states.Length;
                 return bytes;
@@ -64,17 +65,21 @@ namespace Nerdova.Blackbox.InputSystem
 
         public void RecordKeyframe(int frame)
         {
-            var states = new List<byte>();
+            var length = 0;
             foreach (var device in UnityEngine.InputSystem.InputSystem.devices)
             {
                 using var buffer = StateEvent.From(device, out var eventPtr);
-                var bytes = new byte[eventPtr.sizeInBytes];
-                fixed (byte* destination = bytes)
-                    UnsafeUtility.MemCpy(destination, eventPtr.data, bytes.Length);
-                states.AddRange(bytes);
+                var size = (int)eventPtr.sizeInBytes;
+                if (length + size > _deviceStates.Length)
+                    Array.Resize(ref _deviceStates, Math.Max(_deviceStates.Length * 2, length + size));
+                fixed (byte* destination = &_deviceStates[length])
+                    UnsafeUtility.MemCpy(destination, eventPtr.data, size);
+                length += size;
             }
 
-            _keyframeStates.Add((frame, states.ToArray()));
+            var states = new byte[length];
+            Buffer.BlockCopy(_deviceStates, 0, states, 0, length);
+            _keyframeStates.Add((frame, states));
         }
 
         public void Trim(int firstFrame)

@@ -7,7 +7,7 @@ namespace Nerdova.Blackbox.Capture
     // A component is addressed by its exact type and its index among components of that type on the same GameObject.
     internal static class ComponentLookup
     {
-        static readonly List<Component> Buffer = new();
+        private static readonly List<Component> Buffer = new();
 
         public static int Occurrence(Component component)
         {

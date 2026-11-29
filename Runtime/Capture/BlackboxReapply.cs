@@ -7,8 +7,8 @@ namespace Nerdova.Blackbox.Capture
     [DefaultExecutionOrder(int.MaxValue)]
     internal sealed class BlackboxReapply : MonoBehaviour
     {
-        Snapshot _snapshot;
-        CoverageReport _report;
+        private Snapshot _snapshot;
+        private CoverageReport _report;
 
         public bool IsDone { get; private set; }
 
@@ -21,7 +21,7 @@ namespace Nerdova.Blackbox.Capture
             return reapply;
         }
 
-        void Start()
+        private void Start()
         {
             try
             {

@@ -5,8 +5,8 @@ namespace Nerdova.Blackbox
     /// <summary>State a capture or restore could not handle, one line per type and member, so gaps are visible instead of silent.</summary>
     public sealed class CoverageReport
     {
-        readonly HashSet<string> _lines = new();
-        readonly List<string> _entries = new();
+        private readonly HashSet<string> _lines = new();
+        private readonly List<string> _entries = new();
 
         public IReadOnlyList<string> Entries => _entries;
 

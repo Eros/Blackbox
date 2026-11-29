@@ -47,7 +47,7 @@ namespace Nerdova.Blackbox.Editor.SnapshotIds
             }
         }
 
-        static void AssignSceneObject(SnapshotId id, HashSet<Hash128> usedKeys)
+        private static void AssignSceneObject(SnapshotId id, HashSet<Hash128> usedKeys)
         {
             var serialized = new SerializedObject(id);
             var parent = id.transform.parent;
@@ -69,7 +69,7 @@ namespace Nerdova.Blackbox.Editor.SnapshotIds
         }
 
         // Opens the prefab contents only when they need changes, so saving a prefab does not reimport endlessly.
-        static bool SyncPrefab(GameObject root, string guid, bool apply)
+        private static bool SyncPrefab(GameObject root, string guid, bool apply)
         {
             if (!root.TryGetComponent<SnapshotId>(out _))
             {
@@ -94,7 +94,7 @@ namespace Nerdova.Blackbox.Editor.SnapshotIds
             return changed;
         }
 
-        static bool Set(SerializedProperty property, bool value)
+        private static bool Set(SerializedProperty property, bool value)
         {
             if (property.boolValue == value)
                 return false;
@@ -102,7 +102,7 @@ namespace Nerdova.Blackbox.Editor.SnapshotIds
             return true;
         }
 
-        static bool Set(SerializedProperty property, string value)
+        private static bool Set(SerializedProperty property, string value)
         {
             if (property.stringValue == value)
                 return false;
@@ -110,7 +110,7 @@ namespace Nerdova.Blackbox.Editor.SnapshotIds
             return true;
         }
 
-        static bool Set(SerializedProperty property, Hash128 value)
+        private static bool Set(SerializedProperty property, Hash128 value)
         {
             if (property.hash128Value == value)
                 return false;

@@ -360,10 +360,11 @@ namespace Nerdova.Blackbox.Editor.UI
         private void DrawStatus()
         {
             var recording = Recording;
+            var memory = recording == Recorder.Current ? Recorder.MemoryBytes : recording.MemoryBytes + recording.Traces.Sum(trace => trace.MemoryBytes);
             var state = Timeline.Active ? Timeline.Resimulating ? "Re-simulating" : $"Showing frame {Timeline.Frame}" : Recorder.Enabled ? "Recording" : "Live";
             EditorGUILayout.LabelField(_hoveredMarker ?? state, EditorStyles.miniBoldLabel);
             EditorGUILayout.LabelField(
-                $"{recording.Frames.Count} frames, {recording.Keyframes.Count} keyframes, {recording.Tracks.Count} tracks, {recording.MemoryBytes / (1024f * 1024f):0.0} MB  |  " +
+                $"{recording.Frames.Count} frames, {recording.Keyframes.Count} keyframes, {recording.Tracks.Count} tracks, {memory / (1024f * 1024f):0.0} MB  |  " +
                 $"recorder {Recorder.LastCostMs:0.00} ms (avg {Recorder.AverageCostMs:0.00}, max {Recorder.MaxCostMs:0.00}), keyframe {Recorder.LastKeyframeMs:0.0} ms, {Recorder.TrackedObjects} objects",
                 EditorStyles.miniLabel);
             if (Timeline.Active && _mode == Mode.Resimulate)

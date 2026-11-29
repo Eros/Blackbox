@@ -1,0 +1,16 @@
+{
+    "name": "Nerdova.Blackbox.Demo",
+    "rootNamespace": "Nerdova.Blackbox.Demo",
+    "references": [
+        "Nerdova.Blackbox"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

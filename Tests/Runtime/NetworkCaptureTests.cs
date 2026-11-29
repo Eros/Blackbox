@@ -10,10 +10,12 @@ namespace Nerdova.Blackbox.Tests
     public class NetworkCaptureTests
     {
         private GameObject _mover;
+        private NetworkCaptureMode _mode;
 
         [SetUp]
         public void SetUp()
         {
+            _mode = Blackbox.NetworkCaptureMode;
             Blackbox.NetworkCaptureMode = NetworkCaptureMode.HostOrServerOnly;
             Recorder.Clear();
             Recorder.Enabled = true;
@@ -24,7 +26,7 @@ namespace Nerdova.Blackbox.Tests
         public void TearDown()
         {
             Blackbox.SetNetworkSession(NetworkRole.None);
-            Blackbox.NetworkCaptureMode = NetworkCaptureMode.Off;
+            Blackbox.NetworkCaptureMode = _mode;
             Recorder.Enabled = false;
             Recorder.Clear();
             Object.Destroy(_mover);

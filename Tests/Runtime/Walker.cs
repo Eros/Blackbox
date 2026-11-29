@@ -14,9 +14,9 @@ namespace Nerdova.Blackbox.Tests
 
         public int Ticks { get; private set; }
 
-        void Start() => Ticks = 0;
+        private void Start() => Ticks = 0;
 
-        void Update()
+        private void Update()
         {
             Ticks++;
             transform.position += velocity * Time.deltaTime;

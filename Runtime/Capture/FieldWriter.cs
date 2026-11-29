@@ -15,11 +15,11 @@ namespace Nerdova.Blackbox.Capture
         public const int UnityObjectId = -2;
         public const int UnsupportedId = -3;
 
-        readonly SnapshotWriter _writer;
-        readonly CoverageReport _report;
-        readonly CaptureFilter _filter;
-        readonly Dictionary<object, int> _ids = new(ReferenceComparer.Instance);
-        readonly List<object> _pool = new();
+        private readonly SnapshotWriter _writer;
+        private readonly CoverageReport _report;
+        private readonly CaptureFilter _filter;
+        private readonly Dictionary<object, int> _ids = new(ReferenceComparer.Instance);
+        private readonly List<object> _pool = new();
 
         public FieldWriter(SnapshotWriter writer, CoverageReport report, CaptureFilter filter)
         {
@@ -87,7 +87,7 @@ namespace Nerdova.Blackbox.Capture
             _writer.BaseStream.Position = end;
         }
 
-        void WriteValue(ValueKind kind, Type type, object value, string subject)
+        private void WriteValue(ValueKind kind, Type type, object value, string subject)
         {
             switch (kind)
             {
@@ -143,7 +143,7 @@ namespace Nerdova.Blackbox.Capture
             }
         }
 
-        void WriteObject(Object obj, string subject)
+        private void WriteObject(Object obj, string subject)
         {
             if (obj == null)
             {
@@ -186,7 +186,7 @@ namespace Nerdova.Blackbox.Capture
             }
         }
 
-        void WriteManaged(object value, string subject)
+        private void WriteManaged(object value, string subject)
         {
             switch (value)
             {
@@ -216,7 +216,7 @@ namespace Nerdova.Blackbox.Capture
             _writer.Write(id);
         }
 
-        void WriteBody(object value, Type type)
+        private void WriteBody(object value, Type type)
         {
             var subject = type.Name;
             switch (ManagedTypes.ManagedKindOf(type))
@@ -255,7 +255,7 @@ namespace Nerdova.Blackbox.Capture
             }
         }
 
-        void WriteItems(IEnumerable items, int count, Type itemType, string subject)
+        private void WriteItems(IEnumerable items, int count, Type itemType, string subject)
         {
             var kind = ManagedTypes.KindOf(itemType);
             _writer.Write(count);

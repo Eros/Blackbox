@@ -65,7 +65,6 @@ namespace Nerdova.Blackbox.Editor.Settings
             BlackboxSettings.Apply();
         }
 
-        // The names of every feature a preset switches off.
         public static IEnumerable<string> DisabledIn(BlackboxPreset preset)
         {
             var flags = Core.Features.Preset(preset);

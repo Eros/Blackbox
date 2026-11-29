@@ -54,7 +54,7 @@ namespace Nerdova.Blackbox.Capture
             return new Snapshot(name, stream.ToArray(), report);
         }
 
-        static (List<SnapshotId> Roots, List<Hash128> FilteredKeys) CollectRoots(CaptureFilter filter, CoverageReport report)
+        private static (List<SnapshotId> Roots, List<Hash128> FilteredKeys) CollectRoots(CaptureFilter filter, CoverageReport report)
         {
             var roots = new List<SnapshotId>();
             var filteredKeys = new List<Hash128>();
@@ -76,7 +76,7 @@ namespace Nerdova.Blackbox.Capture
             return (roots, filteredKeys);
         }
 
-        static List<Scene> CollectScenes(CaptureFilter filter, CoverageReport report)
+        private static List<Scene> CollectScenes(CaptureFilter filter, CoverageReport report)
         {
             var scenes = new List<Scene>();
             for (var i = 0; i < SceneManager.sceneCount; i++)
@@ -94,7 +94,7 @@ namespace Nerdova.Blackbox.Capture
             return scenes;
         }
 
-        static void WriteSystems(SnapshotWriter writer, CoverageReport report)
+        private static void WriteSystems(SnapshotWriter writer, CoverageReport report)
         {
             writer.Write(Blackbox.Systems.Count);
             foreach (var (key, system) in Blackbox.Systems)
@@ -104,7 +104,7 @@ namespace Nerdova.Blackbox.Capture
             }
         }
 
-        static void WriteSections(SnapshotWriter writer, FieldWriter fields, CaptureFilter filter, CoverageReport report)
+        private static void WriteSections(SnapshotWriter writer, FieldWriter fields, CaptureFilter filter, CoverageReport report)
         {
             // Entities is the one section with a feature switch. A missing section leaves live data alone on restore.
             var sections = Modules.Sections.Where(pair => pair.Key != "Entities" || Features.IsSet(BlackboxFeature.EntitiesCapture)).ToList();
@@ -127,7 +127,7 @@ namespace Nerdova.Blackbox.Capture
             }
         }
 
-        static void WriteRoot(SnapshotWriter writer, FieldWriter fields, CaptureFilter filter, SnapshotId id, CoverageReport report)
+        private static void WriteRoot(SnapshotWriter writer, FieldWriter fields, CaptureFilter filter, SnapshotId id, CoverageReport report)
         {
             var gameObject = id.gameObject;
             writer.Write(id.Key);
@@ -149,7 +149,7 @@ namespace Nerdova.Blackbox.Capture
             }
         }
 
-        static void WritePrefab(SnapshotWriter writer, SnapshotId id)
+        private static void WritePrefab(SnapshotWriter writer, SnapshotId id)
         {
             if (id.SourcePrefab != null)
                 AssetRefs.Write(writer, id.SourcePrefab);
@@ -159,7 +159,7 @@ namespace Nerdova.Blackbox.Capture
                 writer.Write((byte)RefKind.Null);
         }
 
-        static void WriteParent(SnapshotWriter writer, SnapshotId id, CoverageReport report)
+        private static void WriteParent(SnapshotWriter writer, SnapshotId id, CoverageReport report)
         {
             var parent = id.transform.parent;
             var owner = parent != null ? parent.GetComponentInParent<SnapshotId>(true) : null;
@@ -173,7 +173,7 @@ namespace Nerdova.Blackbox.Capture
             writer.WriteName(HierarchyPath.From(owner.transform, parent));
         }
 
-        static void WriteComponents(SnapshotWriter writer, FieldWriter fields, CaptureFilter filter, CapturePlan.Entry[] entries, CoverageReport report)
+        private static void WriteComponents(SnapshotWriter writer, FieldWriter fields, CaptureFilter filter, CapturePlan.Entry[] entries, CoverageReport report)
         {
             var count = 0;
             foreach (var entry in entries)
@@ -196,7 +196,7 @@ namespace Nerdova.Blackbox.Capture
                 var start = writer.BeginBlock();
                 try
                 {
-                    Serializers.Write(entry.Kind, component, writer, fields);
+                    Serializers.Write(entry.Kind, component, writer, fields, report);
                 }
                 catch (Exception exception)
                 {
@@ -215,7 +215,7 @@ namespace Nerdova.Blackbox.Capture
             }
         }
 
-        static void WriteCustom(SnapshotWriter writer, ISnapshotable custom, string subject, CoverageReport report)
+        private static void WriteCustom(SnapshotWriter writer, ISnapshotable custom, string subject, CoverageReport report)
         {
             var start = writer.BeginBlock();
             try

@@ -5,7 +5,7 @@ namespace Nerdova.Blackbox.Core
     [AddComponentMenu("")]
     internal sealed class BlackboxRunner : MonoBehaviour
     {
-        static BlackboxRunner _instance;
+        private static BlackboxRunner _instance;
 
         public static BlackboxRunner Instance
         {

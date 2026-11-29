@@ -14,11 +14,14 @@ namespace Nerdova.Blackbox.Tests
         private GameObject _walker;
         private bool _flag;
         private bool _errorCapture;
+        private Watches.ActiveWatch[] _fieldWatches;
 
         [SetUp]
         public void SetUp()
         {
             _errorCapture = ErrorCapture.Enabled;
+            _fieldWatches = Watches.FieldWatches.ToArray();
+            Watches.FieldWatches.Clear();
             Recorder.Clear();
             Recorder.Enabled = true;
         }
@@ -28,7 +31,8 @@ namespace Nerdova.Blackbox.Tests
         {
             ErrorCapture.Enabled = _errorCapture;
             Watches.Remove("flag");
-            Watches.SetDefinitions(new WatchDefinition[0]);
+            Watches.FieldWatches.Clear();
+            Watches.FieldWatches.AddRange(_fieldWatches);
             Recorder.Enabled = false;
             Recorder.Clear();
             Object.Destroy(_walker);
@@ -111,6 +115,25 @@ namespace Nerdova.Blackbox.Tests
             Assert.IsTrue(Watches.Matches(true, WatchOperator.Equal, 1.0, "1"));
             Assert.IsTrue(Watches.Matches(-0.5f, WatchOperator.Less, 0.0, "0"));
         }
+
+        [Test]
+        public void FieldConditionsAreCompiledForTheFieldsType()
+        {
+            _walker = new GameObject("Walker", typeof(Walker));
+            var walker = _walker.GetComponent<Walker>();
+            Assert.IsTrue(Condition("target", WatchOperator.IsNull)(walker));
+            Assert.IsFalse(Condition("velocity", WatchOperator.NotFinite)(walker));
+            walker.velocity = new Vector3(0f, float.PositiveInfinity, 0f);
+            Assert.IsTrue(Condition("velocity", WatchOperator.NotFinite)(walker));
+            walker.hits = 3;
+            Assert.IsTrue(Condition("hits", WatchOperator.Equal, 3.0)(walker));
+            Assert.IsFalse(Condition("hits", WatchOperator.Greater, 3.0)(walker));
+            Assert.IsTrue(Condition("enabled", WatchOperator.Equal, 1.0)(walker));
+            Assert.IsNull(Condition("name", WatchOperator.Equal), "text is compared through the boxed value");
+        }
+
+        private static System.Func<Object, bool> Condition(string member, WatchOperator comparison, double number = double.NaN) =>
+            Watches.CompilePredicate(typeof(Walker).GetMember(member).Single(), comparison, number);
 
         private static void LogBoom() => Debug.LogError("boom");
     }

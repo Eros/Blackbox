@@ -4,7 +4,9 @@ Blackbox records what your game is doing while you play, so you can go back to i
 
 Hit F5 and the current state of the scene is saved. Hit F9 and you're back there, and you can keep playing from that point. Leave the recorder running and you can scrub back through the last 30 seconds, re-run them frame by frame with breakpoints, and save the stretch that went wrong as a file someone else can open. Any of these files can be loaded in a test, so a bug you caught once becomes a test that fails until it's fixed.
 
-Requires Unity 6000.0 or newer.
+Requires Unity 6000.3 or newer.
+
+Licensed under the Standard Unity Asset Store EULA.
 
 ## Installing
 
@@ -147,7 +149,9 @@ When a test fails after loading a capture, Blackbox writes `Blackbox-test-report
 
 ## In builds
 
-Add the `BLACKBOX_BUILD_CAPTURE` scripting define to a development build and it records from the first scene. With the Input System installed, testers can press F8 to save a bug bundle. Release builds, and builds without the define, compile none of this.
+Add the `BLACKBOX_BUILD_CAPTURE` scripting define to a development build and it records from the first scene. With the Input System installed, testers can press F8 to save a bug bundle. Builds without the define compile none of this.
+
+Release builds never run the recorder: Blackbox stays switched off there, with no per-frame hooks, and leaves `UnityEngine.Random` alone. The API still compiles, so your calls to `Blackbox.Mark` and the like can stay in; saving and loading states still work when called.
 
 ## File formats
 

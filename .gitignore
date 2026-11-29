@@ -1,5 +1,5 @@
 
-# ---------- Unity generated ----------
+# Unity generated
 /[Ll]ibrary/
 /[Tt]emp/
 /[Oo]bj/
@@ -19,7 +19,7 @@
 # Gradle cache (Android builds)
 .gradle/
 
-# ---------- IDE / solution files ----------
+# IDE / solution files
 .vs/
 .vscode/
 .idea/
@@ -48,7 +48,7 @@
 # Crash reports
 sysinfo.txt
 
-# ---------- Builds ----------
+# Builds
 *.apk
 *.aab
 *.unitypackage
@@ -63,11 +63,11 @@ crashlytics-build.properties
 /[Aa]ssets/[Ss]treamingAssets/aa.meta
 /[Aa]ssets/[Ss]treamingAssets/aa/*
 
-# ---------- Test results ----------
+# Test results
 TestResults/
 *-results.xml
 
-# ---------- OS ----------
+# OS
 .DS_Store
 .DS_Store?
 ._*
@@ -77,3 +77,4 @@ ehthumbs.db
 Thumbs.db
 desktop.ini
 *~
+!Samples~/

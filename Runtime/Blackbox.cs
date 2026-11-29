@@ -41,7 +41,7 @@ namespace Nerdova.Blackbox
 
         /// <summary>
         /// Blackbox as a whole. Switched off, it removes its per-frame hooks and costs nothing; saving and loading states
-        /// still work when called.
+        /// still work when called. Always off in release builds: only the editor and development builds can switch it on.
         /// </summary>
         public static bool Active
         {
@@ -102,6 +102,15 @@ namespace Nerdova.Blackbox
             }
         }
 
+        // Peers the network capture mode leaves out record nothing and save nothing.
+        internal static bool RefusesToSave(string what)
+        {
+            if (CapturesHere)
+                return false;
+            Debug.LogWarning($"Blackbox did not save {what}: this peer ({NetworkRole}) does not capture under NetworkCaptureMode.{NetworkCaptureMode}.");
+            return true;
+        }
+
         internal static void ThrowIfNetworkSessionLive()
         {
             if (State.NetworkRole != NetworkRole.None)
@@ -143,11 +152,8 @@ namespace Nerdova.Blackbox
         /// </summary>
         public static Snapshot SaveState(string name = null)
         {
-            if (!CapturesHere)
-            {
-                Debug.LogWarning($"Blackbox did not save a state: this peer ({NetworkRole}) does not capture under NetworkCaptureMode.{NetworkCaptureMode}.");
+            if (RefusesToSave("a state"))
                 return null;
-            }
 
             name ??= NextFileName(".snap");
             var snapshot = Capture(name);
@@ -221,10 +227,14 @@ namespace Nerdova.Blackbox
 
         /// <summary>
         /// Writes the recorder's buffer (the last <see cref="Recorder.BufferSeconds"/> of play) to a .bbrec file and returns
-        /// its path. Without a name, it is named from <see cref="FileNamePattern"/>.
+        /// its path. Without a name, it is named from <see cref="FileNamePattern"/>. Returns null on a peer that does not
+        /// capture under <see cref="NetworkCaptureMode"/>.
         /// </summary>
         public static string SaveRecording(string name = null)
         {
+            if (RefusesToSave("a recording"))
+                return null;
+
             var path = Path.Combine(CaptureDirectory, (name ?? NextFileName(".bbrec")) + ".bbrec");
             Recorder.Current.Save(path, Recorder.Traces);
             return path;
@@ -278,17 +288,17 @@ namespace Nerdova.Blackbox
         // Scene objects run Start on the first frame; loading before that would let Start overwrite the restored state.
         internal static void LoadStateAfterFirstFrame(string name) => BlackboxRunner.Instance.StartCoroutine(LoadAfterFirstFrame(name));
 
-        static IEnumerator LoadAfterFirstFrame(string name)
+        private static IEnumerator LoadAfterFirstFrame(string name)
         {
             yield return null;
             yield return LoadState(name);
         }
 
-        static string NewSessionId() => Guid.NewGuid().ToString("N");
+        private static string NewSessionId() => Guid.NewGuid().ToString("N");
 
-        static string StatePath(string name) => Path.Combine(CaptureDirectory, name + ".snap");
+        private static string StatePath(string name) => Path.Combine(CaptureDirectory, name + ".snap");
 
-        static GameObject Track(GameObject instance, GameObject prefab)
+        private static GameObject Track(GameObject instance, GameObject prefab)
         {
             if (!instance.TryGetComponent<SnapshotId>(out var id))
                 id = instance.AddComponent<SnapshotId>();
@@ -297,10 +307,14 @@ namespace Nerdova.Blackbox
             return instance;
         }
 
-        static IEnumerator RestoreRoutine(Snapshot snapshot, bool pause)
+        private static IEnumerator RestoreRoutine(Snapshot snapshot, bool pause)
         {
-            foreach (var path in SnapshotRestore.MissingScenePaths(snapshot))
+            // Objects in a scene loaded here run Start a frame later, which would overwrite restored state, so Start runs first.
+            var missing = SnapshotRestore.MissingScenePaths(snapshot);
+            foreach (var path in missing)
                 yield return LoadScene(path);
+            if (missing.Count > 0)
+                yield return null;
 
             var report = new CoverageReport();
             if (SnapshotRestore.Apply(snapshot, report, true))
@@ -321,15 +335,14 @@ namespace Nerdova.Blackbox
             Branches.HoldStepOverPause();
         }
 
-        static IEnumerator LoadRoutine(Snapshot snapshot, string path)
+        private static IEnumerator LoadRoutine(Snapshot snapshot, string path)
         {
-            yield return LoadScenesFor(snapshot);
             yield return Restore(snapshot);
             NoteFixture(path);
             Debug.Log($"Blackbox loaded the fixture {path}");
         }
 
-        static IEnumerator ReplayRoutine(Recording recording, string path)
+        private static IEnumerator ReplayRoutine(Recording recording, string path)
         {
             if (recording.Keyframes.Count == 0)
                 throw new InvalidOperationException($"{path} has no keyframes to start from.");
@@ -351,7 +364,7 @@ namespace Nerdova.Blackbox
                 yield return null;
         }
 
-        static AsyncOperation LoadScene(string path)
+        private static AsyncOperation LoadScene(string path)
         {
 #if UNITY_EDITOR
             return UnityEditor.SceneManagement.EditorSceneManager.LoadSceneAsyncInPlayMode(path, new LoadSceneParameters(LoadSceneMode.Additive));
