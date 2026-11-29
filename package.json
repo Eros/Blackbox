@@ -1,5 +1,5 @@
 {
-  "name": "com.nerdova.blackbox",
+  "name": "dev.nerdova.blackbox",
   "version": "1.0.0",
   "displayName": "Blackbox",
   "description": "Captures gameplay state while you debug, restores it as save states you can keep playing from, and turns captures into tests.",

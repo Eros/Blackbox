@@ -14,7 +14,7 @@ namespace Nerdova.Blackbox.Tests
     // The fixtures are kept, never rewritten: when the format changes, add files for the new version next to them.
     public class FormatFixtureTests
     {
-        private static readonly string Fixtures = Path.GetFullPath("Packages/com.nerdova.blackbox/Tests/Runtime/Fixtures");
+        private static readonly string Fixtures = Path.GetFullPath("Packages/dev.nerdova.blackbox/Tests/Runtime/Fixtures");
 
         [TestCase("format-v3.snap")]
         [TestCase("format-v4.snap")]
