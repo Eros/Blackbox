@@ -56,6 +56,8 @@ namespace Nerdova.Blackbox
 
         internal static void AfterFrame()
         {
+            if (!Features.IsEnabled(BlackboxFeature.Watches))
+                return;
             var state = State;
             Check(state, state.CodeWatches);
             Check(state, FieldWatches);

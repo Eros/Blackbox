@@ -36,6 +36,19 @@ namespace Nerdova.Blackbox.Replay
         public FrameRecord WithPoseStart(int poseStart) => new(Number, UnscaledDeltaTime, DeltaTime, TimeScale, Time, poseStart, PoseCount, FixedSteps);
     }
 
+    internal readonly struct MetricSample
+    {
+        public MetricSample(int frame, float value)
+        {
+            Frame = frame;
+            Value = value;
+        }
+
+        public int Frame { get; }
+
+        public float Value { get; }
+    }
+
     internal readonly struct PoseRecord
     {
         public PoseRecord(int track, Vector3 position, Quaternion rotation)

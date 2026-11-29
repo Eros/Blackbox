@@ -62,6 +62,21 @@ namespace Nerdova.Blackbox.Editor.UI
             EditorUtility.RevealInFinder(Blackbox.CaptureDirectory);
         }
 
+        [MenuItem(Root + "Export Save State As JSON...", false, 21)]
+        private static void ExportStateAsJson()
+        {
+            var path = EditorUtility.OpenFilePanel("Export save state as JSON", Blackbox.CaptureDirectory, "snap");
+            if (!string.IsNullOrEmpty(path))
+                WriteJson(Snapshot.Load(path), Path.ChangeExtension(path, ".json"));
+        }
+
+        internal static void WriteJson(Snapshot snapshot, string path)
+        {
+            File.WriteAllText(path, snapshot.ToJson());
+            Debug.Log($"Blackbox wrote {path}");
+            EditorUtility.RevealInFinder(path);
+        }
+
         internal static void SaveRecording() =>
             Debug.Log($"Blackbox saved the recording to {Blackbox.SaveRecording()}");
 

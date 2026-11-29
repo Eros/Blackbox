@@ -297,7 +297,7 @@ namespace Nerdova.Blackbox.Capture
                 foreach (var component in components.Where(component => component.Kind == phase))
                 {
                     var subject = component.Target.GetType().Name;
-                    if (component.Version > Serializers.Version)
+                    if (component.Version > Serializers.VersionOf(component.Kind))
                     {
                         report.Add(subject, "captured by a newer version of Blackbox; skipped");
                         continue;

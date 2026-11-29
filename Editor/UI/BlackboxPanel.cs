@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using Nerdova.Blackbox.Core;
 using Nerdova.Blackbox.Editor.Settings;
@@ -11,8 +12,13 @@ namespace Nerdova.Blackbox.Editor.UI
 {
     internal sealed class BlackboxPanel : EditorWindow
     {
+        private static readonly BlackboxPreset[] BuiltInPresets = { BlackboxPreset.Off, BlackboxPreset.SaveStatesOnly, BlackboxPreset.Lightweight, BlackboxPreset.Full };
+        private static readonly BlackboxFeature[] AllFeatures = (BlackboxFeature[])Enum.GetValues(typeof(BlackboxFeature));
+
         private Vector2 _scroll;
         private string _latestStateOnDisk;
+        private bool _showProjectDefaults;
+        private string _newPresetName = string.Empty;
 
         private string LatestState => Blackbox.LastStateName ?? _latestStateOnDisk;
 
@@ -38,6 +44,8 @@ namespace Nerdova.Blackbox.Editor.UI
             DrawStatus();
             EditorGUILayout.Space();
             DrawActions();
+            EditorGUILayout.Space();
+            DrawFeatures();
             EditorGUILayout.Space();
             DrawFileNames();
             EditorGUILayout.EndScrollView();
@@ -66,13 +74,109 @@ namespace Nerdova.Blackbox.Editor.UI
             Row("Latest save state", LatestState ?? "none");
         }
 
+        private void DrawFeatures()
+        {
+            var user = BlackboxUserSettings.instance;
+            var project = BlackboxSettings.instance;
+            EditorGUILayout.LabelField("Features", EditorStyles.boldLabel);
+            var active = EditorGUILayout.Toggle(new GUIContent("Blackbox on", "Off removes Blackbox's per-frame hooks, so it costs nothing (Ctrl+Alt+B)."), user.Active);
+            if (active != user.Active)
+                user.Active = active;
+
+            using (new EditorGUI.DisabledScope(!user.Active))
+            {
+                var disabled = AllFeatures.Where(feature => !user.IsOn(feature)).Select(feature => feature.ToString()).ToList();
+                var names = BuiltInPresets.Select(preset => ObjectNames.NicifyVariableName(preset.ToString()))
+                    .Concat(project.Presets.Select(preset => preset.name)).Append("Custom").ToArray();
+                var current = Array.FindIndex(BuiltInPresets, preset => SameSet(BlackboxUserSettings.DisabledIn(preset), disabled));
+                if (current < 0)
+                {
+                    var custom = project.Presets.FindIndex(preset => SameSet(preset.disabledFeatures, disabled));
+                    current = custom < 0 ? names.Length - 1 : BuiltInPresets.Length + custom;
+                }
+
+                var chosen = EditorGUILayout.Popup("Preset", current, names);
+                if (chosen != current && chosen < BuiltInPresets.Length)
+                    user.SetAll(BlackboxUserSettings.DisabledIn(BuiltInPresets[chosen]));
+                else if (chosen != current && chosen < names.Length - 1)
+                    user.SetAll(project.Presets[chosen - BuiltInPresets.Length].disabledFeatures);
+
+                foreach (var feature in AllFeatures)
+                {
+                    var on = EditorGUILayout.Toggle(ObjectNames.NicifyVariableName(feature.ToString()), user.IsOn(feature));
+                    if (on != user.IsOn(feature))
+                        user.Set(feature, on);
+                }
+
+                using (new EditorGUILayout.HorizontalScope())
+                {
+                    EditorGUILayout.LabelField(user.UsesOwn ? "Your own settings" : "Following the project defaults", EditorStyles.miniLabel);
+                    using (new EditorGUI.DisabledScope(!user.UsesOwn))
+                    {
+                        if (GUILayout.Button("Use Project Defaults", EditorStyles.miniButton))
+                            user.FollowProjectDefaults();
+                    }
+                }
+            }
+
+            var networkTip = "Which peers of a networked game capture. The game reports its role with Blackbox.SetNetworkSession. Shared with the team.";
+            var network = (NetworkCaptureMode)EditorGUILayout.EnumPopup(new GUIContent("Network capture", networkTip), project.NetworkCaptureMode);
+            if (network != project.NetworkCaptureMode)
+                project.NetworkCaptureMode = network;
+
+            _showProjectDefaults = EditorGUILayout.Foldout(_showProjectDefaults, "Project defaults and presets", true);
+            if (_showProjectDefaults)
+                DrawProjectDefaults(project, user);
+        }
+
+        private void DrawProjectDefaults(BlackboxSettings project, BlackboxUserSettings user)
+        {
+            EditorGUILayout.LabelField("Shared with the team through ProjectSettings. Developers who change their own switches stop following these.", EditorStyles.wordWrappedMiniLabel);
+            foreach (var feature in AllFeatures)
+            {
+                var on = !project.DisabledFeatures.Contains(feature.ToString());
+                if (EditorGUILayout.Toggle(ObjectNames.NicifyVariableName(feature.ToString()), on) == on)
+                    continue;
+                project.DisabledFeatures.Remove(feature.ToString());
+                if (on)
+                    project.DisabledFeatures.Add(feature.ToString());
+                project.SaveAndApply();
+            }
+
+            using (new EditorGUILayout.HorizontalScope())
+            {
+                _newPresetName = EditorGUILayout.TextField("Save my switches as", _newPresetName);
+                using (new EditorGUI.DisabledScope(string.IsNullOrWhiteSpace(_newPresetName)))
+                {
+                    if (GUILayout.Button("Save", EditorStyles.miniButton, GUILayout.Width(44f)))
+                    {
+                        project.Presets.RemoveAll(preset => preset.name == _newPresetName.Trim());
+                        project.Presets.Add(new NamedPreset { name = _newPresetName.Trim(), disabledFeatures = AllFeatures.Where(feature => !user.IsOn(feature)).Select(feature => feature.ToString()).ToList() });
+                        project.SaveAndApply();
+                        _newPresetName = string.Empty;
+                    }
+                }
+            }
+
+            for (var i = 0; i < project.Presets.Count; i++)
+            {
+                using (new EditorGUILayout.HorizontalScope())
+                {
+                    EditorGUILayout.LabelField(project.Presets[i].name);
+                    if (!GUILayout.Button("Delete", EditorStyles.miniButton, GUILayout.Width(52f)))
+                        continue;
+                    project.Presets.RemoveAt(i);
+                    project.SaveAndApply();
+                    break;
+                }
+            }
+        }
+
+        private static bool SameSet(IEnumerable<string> a, IEnumerable<string> b) => new HashSet<string>(a).SetEquals(b);
+
         private void DrawActions()
         {
             EditorGUILayout.LabelField("Actions", EditorStyles.boldLabel);
-
-            var record = EditorGUILayout.Toggle("Record in Play Mode", BlackboxTimelineWindow.RecordSetting);
-            if (record != BlackboxTimelineWindow.RecordSetting)
-                BlackboxTimelineWindow.RecordSetting = record;
 
             using (new EditorGUI.DisabledScope(!Application.isPlaying))
             {
@@ -106,6 +210,8 @@ namespace Nerdova.Blackbox.Editor.UI
 
             if (GUILayout.Button("Open Timeline"))
                 BlackboxTimelineWindow.Open();
+            if (GUILayout.Button("Open Metrics"))
+                BlackboxMetricsWindow.Open();
             if (GUILayout.Button("Compare Recordings"))
                 BlackboxReportWindow.Open();
             using (new EditorGUI.DisabledScope(!Application.isPlaying || Branches.LastTwo() == null))
@@ -135,6 +241,10 @@ namespace Nerdova.Blackbox.Editor.UI
             Row("Next recording", FileNames.Unique(Blackbox.CaptureDirectory, name, ".bbrec") + ".bbrec");
             EditorGUILayout.LabelField($"Tokens: {string.Join(" ", FileNames.TokenNames.Select(token => $"{{{token}}}"))}. Add your own with Blackbox.SetFileNameToken.",
                 EditorStyles.wordWrappedMiniLabel);
+
+            var compress = EditorGUILayout.Toggle(new GUIContent("Compress saved files", "Gzip save states and recordings on disk. Both kinds of file load either way."), settings.CompressFiles);
+            if (compress != settings.CompressFiles)
+                settings.CompressFiles = compress;
         }
 
         private static string StateText()

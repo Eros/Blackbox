@@ -15,7 +15,12 @@ namespace Nerdova.Blackbox.Capture
 
     internal static class Serializers
     {
-        public const byte Version = 1;
+        // Each serializer's schema version, indexed by SerializerKind and written with every component it writes. When one
+        // serializer's layout changes, bump only its entry and branch on the version in its reader, so captures taken
+        // before the change still load; the format fixture tests keep the old files honest.
+        private static readonly byte[] Versions = { 1, 1, 1, 1, 1, 1 };
+
+        public static byte VersionOf(SerializerKind kind) => Versions[(int)kind];
 
         // Package MonoBehaviours (URP, UI, TextMeshPro) keep internal caches that are unsafe to overwrite, so only user code is field-walked.
         public static SerializerKind KindOf(Component component) => component switch

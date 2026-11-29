@@ -11,7 +11,11 @@ namespace Nerdova.Blackbox
     /// </summary>
     public static class ErrorCapture
     {
-        public static bool Enabled { get; set; } = true;
+        public static bool Enabled
+        {
+            get => Features.IsSet(BlackboxFeature.ErrorCapture);
+            set => Features.Set(BlackboxFeature.ErrorCapture, value);
+        }
 
         /// <summary>Also saves on warnings. Off by default, since many projects log warnings routinely.</summary>
         public static bool IncludeWarnings { get; set; }
@@ -26,6 +30,8 @@ namespace Nerdova.Blackbox
             Application.logMessageReceived -= OnLog;
             Application.logMessageReceived += OnLog;
         }
+
+        internal static void Uninstall() => Application.logMessageReceived -= OnLog;
 
         // Runs after the recorder's frame, so the frame with the error is in the saved buffer.
         internal static void AfterFrame()
@@ -42,7 +48,7 @@ namespace Nerdova.Blackbox
 
         private static void OnLog(string message, string stackTrace, LogType type)
         {
-            if (!Enabled || !Recorder.Enabled || Recorder.Suspended || type == LogType.Log || type == LogType.Warning && !IncludeWarnings)
+            if (!Features.IsEnabled(BlackboxFeature.ErrorCapture) || !Recorder.Enabled || Recorder.Suspended || type == LogType.Log || type == LogType.Warning && !IncludeWarnings)
                 return;
             var state = State;
             if (state.Seen.Add(string.IsNullOrEmpty(stackTrace) ? message : stackTrace))

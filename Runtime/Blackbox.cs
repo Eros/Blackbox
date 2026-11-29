@@ -33,6 +33,90 @@ namespace Nerdova.Blackbox
         /// </summary>
         public static string FileNamePattern { get; set; } = FileNames.DefaultPattern;
 
+        /// <summary>
+        /// Gzip-compresses save states and recordings written to disk. Compressed and plain files both load either way;
+        /// the in-memory buffer is never compressed.
+        /// </summary>
+        public static bool CompressFiles { get; set; }
+
+        /// <summary>
+        /// Blackbox as a whole. Switched off, it removes its per-frame hooks and costs nothing; saving and loading states
+        /// still work when called.
+        /// </summary>
+        public static bool Active
+        {
+            get => Features.Active;
+            set => Features.SetActive(value);
+        }
+
+        /// <summary>Whether a feature runs: switched on, with Blackbox active.</summary>
+        public static bool IsEnabled(BlackboxFeature feature) => Features.IsEnabled(feature);
+
+        /// <summary>Switches a feature on or off from the next frame, for example so a test runs with just what it needs.</summary>
+        public static void SetEnabled(BlackboxFeature feature, bool enabled) => Features.Set(feature, enabled);
+
+        /// <summary>
+        /// Records a value for this frame under a name, such as an enemy count or a score, shown in the Metrics window and
+        /// compared between recordings. Reporting a name twice in a frame keeps the last value.
+        /// </summary>
+        public static void Metric(string name, float value) => Recorder.ReportMetric(name, value);
+
+        /// <summary>Which peers of a networked game capture. A setting: it lasts as long as the domain.</summary>
+        public static NetworkCaptureMode NetworkCaptureMode { get; set; }
+
+        /// <summary>This process's role in the current network session, as last reported with <see cref="SetNetworkSession"/>.</summary>
+        public static NetworkRole NetworkRole => State.NetworkRole;
+
+        /// <summary>This process's peer id in the current network session, as last reported with <see cref="SetNetworkSession"/>.</summary>
+        public static string NetworkPeer => State.NetworkPeer;
+
+        /// <summary>
+        /// Tells Blackbox this process's role and peer id when it joins or starts a network session, and
+        /// <see cref="NetworkRole.None"/> when it leaves. Works with any networking library. Captures record the role and
+        /// peer, <see cref="NetworkCaptureMode"/> decides whether this peer captures at all, and nothing is restored while a
+        /// session is live: replays of networked play run offline. <paramref name="localPlayer"/> marks the client the
+        /// developer is playing, for <see cref="Nerdova.Blackbox.NetworkCaptureMode.LocalClientOnly"/>.
+        /// </summary>
+        public static void SetNetworkSession(NetworkRole role, string peer = "", bool localPlayer = true)
+        {
+            var state = State;
+            state.NetworkRole = role;
+            state.NetworkPeer = peer ?? string.Empty;
+            state.IsLocalPlayer = localPlayer;
+        }
+
+        // Whether this peer records and saves under the network capture mode. Outside a network session it always does.
+        internal static bool CapturesHere
+        {
+            get
+            {
+                var state = State;
+                if (state.NetworkRole == NetworkRole.None || NetworkCaptureMode == NetworkCaptureMode.Off || !Features.IsEnabled(BlackboxFeature.NetworkCapture))
+                    return true;
+                return NetworkCaptureMode switch
+                {
+                    NetworkCaptureMode.LocalClientOnly => state.IsLocalPlayer && state.NetworkRole is NetworkRole.Client or NetworkRole.Host,
+                    NetworkCaptureMode.EveryClient => state.NetworkRole is NetworkRole.Client or NetworkRole.Host,
+                    _ => state.NetworkRole is NetworkRole.Host or NetworkRole.Server,
+                };
+            }
+        }
+
+        internal static void ThrowIfNetworkSessionLive()
+        {
+            if (State.NetworkRole != NetworkRole.None)
+                throw new InvalidOperationException("Blackbox does not restore into a live network session; replays of networked play run offline. "
+                                                    + "Leave the session and call Blackbox.SetNetworkSession(NetworkRole.None) first.");
+        }
+
+        /// <summary>Switches every feature to match a preset.</summary>
+        public static void ApplyPreset(BlackboxPreset preset)
+        {
+            var flags = Features.Preset(preset);
+            for (var i = 0; i < flags.Length; i++)
+                Features.Set((BlackboxFeature)i, flags[i]);
+        }
+
         internal static string SessionId => State.SessionId;
 
         internal static IReadOnlyDictionary<string, ISnapshotable> Systems => State.RegisteredSystems;
@@ -54,10 +138,17 @@ namespace Nerdova.Blackbox
 
         /// <summary>
         /// Captures the current state, keeps it for this session and writes it to <see cref="CaptureDirectory"/>. Without a
-        /// name, it is named from <see cref="FileNamePattern"/>.
+        /// name, it is named from <see cref="FileNamePattern"/>. Returns null on a peer that does not capture under
+        /// <see cref="NetworkCaptureMode"/>.
         /// </summary>
         public static Snapshot SaveState(string name = null)
         {
+            if (!CapturesHere)
+            {
+                Debug.LogWarning($"Blackbox did not save a state: this peer ({NetworkRole}) does not capture under NetworkCaptureMode.{NetworkCaptureMode}.");
+                return null;
+            }
+
             name ??= NextFileName(".snap");
             var snapshot = Capture(name);
             State.SavedStates[name] = snapshot;
@@ -155,6 +246,7 @@ namespace Nerdova.Blackbox
         {
             if (!Application.isPlaying)
                 throw new InvalidOperationException("Blackbox restores save states in Play Mode only.");
+            ThrowIfNetworkSessionLive();
             if (!keepRecording)
             {
                 Recorder.Clear();
@@ -277,6 +369,9 @@ namespace Nerdova.Blackbox
             public int ReplayingFrame = -1;
             public string LoadedFixture;
             public int LoadedOnFrame;
+            public NetworkRole NetworkRole;
+            public string NetworkPeer = string.Empty;
+            public bool IsLocalPlayer = true;
         }
     }
 }

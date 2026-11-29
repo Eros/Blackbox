@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using Nerdova.Blackbox.Core;
 using UnityEditor;
@@ -12,9 +13,18 @@ namespace Nerdova.Blackbox.Editor.Settings
     internal sealed class BlackboxSettings : ScriptableSingleton<BlackboxSettings>
     {
         [SerializeField] private string _fileNamePattern = FileNames.DefaultPattern;
-        [SerializeField] private bool _errorCapture = true;
         [SerializeField] private bool _errorCaptureWarnings;
+        [SerializeField] private bool _compressFiles;
+        [SerializeField] private NetworkCaptureMode _networkCaptureMode;
         [SerializeField] private List<WatchDefinition> _watches = new();
+        [SerializeField] private List<string> _disabledFeatures = new();
+        [SerializeField] private List<NamedPreset> _presets = new();
+
+        // Project defaults: the features a developer gets until they change their own.
+        public List<string> DisabledFeatures => _disabledFeatures;
+
+        // Presets saved by the team, next to the built-in ones.
+        public List<NamedPreset> Presets => _presets;
 
         public string FileNamePattern
         {
@@ -28,10 +38,26 @@ namespace Nerdova.Blackbox.Editor.Settings
 
         public bool ErrorCapture
         {
-            get => _errorCapture;
+            get => BlackboxUserSettings.instance.IsOn(BlackboxFeature.ErrorCapture);
+            set => BlackboxUserSettings.instance.Set(BlackboxFeature.ErrorCapture, value);
+        }
+
+        public NetworkCaptureMode NetworkCaptureMode
+        {
+            get => _networkCaptureMode;
             set
             {
-                _errorCapture = value;
+                _networkCaptureMode = value;
+                SaveAndApply();
+            }
+        }
+
+        public bool CompressFiles
+        {
+            get => _compressFiles;
+            set
+            {
+                _compressFiles = value;
                 SaveAndApply();
             }
         }
@@ -56,13 +82,26 @@ namespace Nerdova.Blackbox.Editor.Settings
         }
 
         [InitializeOnLoadMethod]
-        private static void Apply()
+        internal static void Apply()
         {
             var settings = instance;
             Blackbox.FileNamePattern = settings._fileNamePattern;
-            Nerdova.Blackbox.ErrorCapture.Enabled = settings._errorCapture;
+            Blackbox.CompressFiles = settings._compressFiles;
+            Blackbox.NetworkCaptureMode = settings._networkCaptureMode;
             Nerdova.Blackbox.ErrorCapture.IncludeWarnings = settings._errorCaptureWarnings;
             Watches.SetDefinitions(settings._watches);
+
+            var user = BlackboxUserSettings.instance;
+            foreach (BlackboxFeature feature in Enum.GetValues(typeof(BlackboxFeature)))
+                Blackbox.SetEnabled(feature, user.IsOn(feature));
+            Blackbox.Active = user.Active;
         }
+    }
+
+    [Serializable]
+    internal sealed class NamedPreset
+    {
+        public string name;
+        public List<string> disabledFeatures = new();
     }
 }

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using Nerdova.Blackbox.Core;
 using UnityEngine;
 using UnityEngine.SceneManagement;
@@ -105,8 +106,10 @@ namespace Nerdova.Blackbox.Capture
 
         static void WriteSections(SnapshotWriter writer, FieldWriter fields, CaptureFilter filter, CoverageReport report)
         {
-            writer.Write(Modules.Sections.Count);
-            foreach (var (key, section) in Modules.Sections)
+            // Entities is the one section with a feature switch. A missing section leaves live data alone on restore.
+            var sections = Modules.Sections.Where(pair => pair.Key != "Entities" || Features.IsSet(BlackboxFeature.EntitiesCapture)).ToList();
+            writer.Write(sections.Count);
+            foreach (var (key, section) in sections)
             {
                 writer.Write(key);
                 var start = writer.BeginBlock();
@@ -188,7 +191,7 @@ namespace Nerdova.Blackbox.Capture
                 writer.Write(entry.Occurrence);
                 writer.Write(Serializers.EnabledState(component));
                 writer.Write((byte)entry.Kind);
-                writer.Write(Serializers.Version);
+                writer.Write(Serializers.VersionOf(entry.Kind));
 
                 var start = writer.BeginBlock();
                 try

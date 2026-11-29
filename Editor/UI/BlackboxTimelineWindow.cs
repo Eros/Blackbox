@@ -1,6 +1,9 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
+using Nerdova.Blackbox.Core;
+using Nerdova.Blackbox.Editor.Settings;
 using Nerdova.Blackbox.Replay;
 using UnityEditor;
 using UnityEngine;
@@ -9,7 +12,6 @@ namespace Nerdova.Blackbox.Editor.UI
 {
     internal sealed class BlackboxTimelineWindow : EditorWindow
     {
-        private const string RecordPreference = "Nerdova.Blackbox.Record";
         private const float LabelWidth = 180f;
         private const float RowHeight = 16f;
         private const float RulerHeight = 18f;
@@ -23,6 +25,7 @@ namespace Nerdova.Blackbox.Editor.UI
         [SerializeField] private float _speed = 1f;
         [SerializeField] private string _search = string.Empty;
         [SerializeField] private ValueGraphLanes _graphs = new();
+        [SerializeField] private float _tolerance = Timeline.DefaultTolerance;
         [SerializeField] private bool _ghosts;
         [SerializeField] private int _ghostTrail = 120;
 
@@ -48,14 +51,11 @@ namespace Nerdova.Blackbox.Editor.UI
 
         private int ShownFrame => Timeline.Active ? Timeline.Frame : Recording.LastFrame;
 
+        // The Recorder feature in this developer's settings; switching it during play takes effect from the next frame.
         internal static bool RecordSetting
         {
-            get => EditorPrefs.GetBool(RecordPreference, true);
-            set
-            {
-                EditorPrefs.SetBool(RecordPreference, value);
-                Recorder.Enabled = value && Application.isPlaying;
-            }
+            get => BlackboxUserSettings.instance.IsOn(BlackboxFeature.Recorder);
+            set => BlackboxUserSettings.instance.Set(BlackboxFeature.Recorder, value);
         }
 
         [MenuItem("Window/Blackbox/Timeline")]
@@ -66,7 +66,7 @@ namespace Nerdova.Blackbox.Editor.UI
         private static void RecordOnEnteringPlayMode() => EditorApplication.playModeStateChanged += change =>
         {
             if (change == PlayModeStateChange.EnteredPlayMode)
-                Recorder.Enabled = RecordSetting;
+                Recorder.Enabled = Blackbox.IsEnabled(BlackboxFeature.Recorder);
         };
 
         private void OnEnable()
@@ -186,6 +186,13 @@ namespace Nerdova.Blackbox.Editor.UI
                         LoadRecording();
                 }
 
+                var shownKeyframe = Application.isPlaying ? Recording.KeyframeAtOrBefore(ShownFrame) : null;
+                using (new EditorGUI.DisabledScope(shownKeyframe == null))
+                {
+                    if (GUILayout.Button(new GUIContent("JSON", "Export the captured state at the shown frame's keyframe as JSON."), EditorStyles.toolbarButton))
+                        BlackboxMenu.WriteJson(shownKeyframe.Snapshot, Path.Combine(Blackbox.CaptureDirectory, FileNames.Expand(Blackbox.FileNamePattern) + $"-frame-{shownKeyframe.Frame}.json"));
+                }
+
                 var ghosts = GUILayout.Toggle(_ghosts, new GUIContent("Ghosts", "Draw the selected objects' recorded poses and paths in the Scene view."), EditorStyles.toolbarButton);
                 if (_ghosts)
                     _ghostTrail = Mathf.Max(0, EditorGUILayout.IntField(new GUIContent(string.Empty, "Path length in frames, before and after the shown frame."), _ghostTrail, EditorStyles.toolbarTextField, GUILayout.Width(40f)));
@@ -195,9 +202,16 @@ namespace Nerdova.Blackbox.Editor.UI
                     SceneView.RepaintAll();
                 }
 
+                if (_mode == Mode.Resimulate)
+                {
+                    var toleranceTip = "How far a position or captured number may differ from the recording before it counts as drift. Physics bodies drift slightly after a restore, so scenes with physics need about 0.01.";
+                    GUILayout.Label(new GUIContent("Tolerance", toleranceTip), EditorStyles.miniLabel);
+                    _tolerance = Mathf.Max(0f, EditorGUILayout.FloatField(new GUIContent(string.Empty, toleranceTip), _tolerance, EditorStyles.toolbarTextField, GUILayout.Width(48f)));
+                }
+
                 using (new EditorGUI.DisabledScope(!Application.isPlaying || Recording.Frames.Count == 0 || _mode != Mode.Resimulate || Timeline.Resimulating))
                 {
-                    var tooltip = "Re-simulate from the shown frame's keyframe and stop at the first frame where a path or a captured field differs from the recording.";
+                    var tooltip = "Re-simulate from the shown frame's keyframe and stop at the first frame where a path or a captured field differs from the recording by more than the tolerance.";
                     if (GUILayout.Button(new GUIContent("Find Divergence", tooltip), EditorStyles.toolbarButton))
                         FindDivergence();
                 }
@@ -406,6 +420,7 @@ namespace Nerdova.Blackbox.Editor.UI
             _findingDivergence = true;
             _divergenceRun = (from, recording.LastFrame);
             EditorApplication.isPaused = false;
+            Timeline.Tolerance = _tolerance;
             Timeline.Resimulate(from, recording.LastFrame,
                 ResimulationOptions.PauseAtEnd | ResimulationOptions.StopAtDivergence | ResimulationOptions.CompareKeyframes);
         }
@@ -439,6 +454,7 @@ namespace Nerdova.Blackbox.Editor.UI
             else
             {
                 EditorApplication.isPaused = false;
+                Timeline.Tolerance = _tolerance;
                 Timeline.Resimulate(frame, true);
                 // A target on the keyframe itself needs no frames; pause before the player loop runs a live one.
                 if (!Timeline.Resimulating)

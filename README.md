@@ -10,19 +10,81 @@ Requires Unity 6000.0 or newer.
 
 Soon - Awaiting Unity Approval
 
+To try it straight away, import the Drone Yard sample from the Package Manager (Blackbox > Samples). Drones in it should be recycled when their fuel runs out, but they get stranded. The on-screen guide walks you through finding out why with save states, the timeline and a watch.
+
 ## Using it in the editor
 
 | Key or menu | What it does |
 |---|---|
 | F5 | Save the current state |
-| F9 | Load the latest saved state |
+| F9 | Load the latest saved state and pause on it, so you can change things before playing on |
 | F8 | Save a bug bundle |
 | Tools > Blackbox > Timeline | Scrub, replay and re-simulate the recording |
 | Tools > Blackbox > Quick Actions | A panel beside the Inspector with the buttons above, plus recorder cost and coverage |
 | Tools > Blackbox > Watches | Conditions that save or pause when they become true |
 | Tools > Blackbox > Compare Recordings | See where two recordings of the same play went different ways |
+| Save State button | On the main toolbar, next to Play |
 
 Everything gets written to a `Captures` folder next to `Assets`.
+
+Unity 6.3 and later hide toolbar buttons from packages until you turn them on. Blackbox turns its Save State button on once, the first time it loads. If you hide it and want it back, open the main toolbar's menu (right-click an empty part of the toolbar) and tick Blackbox > Save State.
+
+### The timeline
+
+In Playback mode, clicking or dragging on the timeline shows that frame straight away, without running any game code. In Re-simulate mode, Blackbox goes back to the nearest keyframe and runs real frames up to the one you picked, so your breakpoints hit.
+
+- **The Inspector follows the timeline.** While you scrub, it shows the state at that frame and says which keyframe the fields came from. It's read-only there, because the next scrub would undo your edits. Once you've re-simulated to a frame you can change any field and press Resume Here to play on from your change. A "Resumed from frame N" marker shows where.
+- **Value graphs.** Right-click an object's name and pick a field to graph it under the timeline. Several fields can share a lane, and a lane can show a threshold line. Fields are captured with each keyframe, so a graph has one point per keyframe. The tooltip gives the minimum, the maximum and the first sharp change.
+- **Ghosts.** Turn on Ghosts and select objects in the scene. The Scene view shows where each one was at the shown frame, the path it took around it, and a dotted line when the live object has drifted from its recorded place. The number next to the button is how many frames of path to draw either side.
+- **Find Divergence.** Re-runs from the shown frame and stops at the first frame where anything leaves its recorded path or a captured field changes. The Tolerance field next to it sets how big a difference counts. Physics bodies drift a little after a restore, so scenes with physics need about 0.01.
+
+### Branches
+
+Every time you load a save state, the play that follows is kept as a branch: `<state> #1`, `#2` and so on. The last four are kept until you leave Play Mode. Each later branch runs on the same frame steps as the first and takes its keyframes on the same frames, so any difference between them comes from what you changed, not from how fast the editor happened to run.
+
+To compare two branches, use Compare Last Two Branches in the Quick Actions panel, or the Branch buttons in Compare Recordings. Branches are compared frame by frame.
+
+### Metrics
+
+Tools > Blackbox > Metrics opens a window beside the timeline. It shows frame time, the recorder's own cost, GC allocations and tracked objects, plus anything you report yourself:
+
+```csharp
+Blackbox.Metric("enemies alive", enemies.Count);
+```
+
+Each metric gets a sparkline. While you scrub, the window shows the values at the shown frame. Give a metric a budget and it turns red whenever it's over. Metrics are saved with recordings, and Compare Recordings lists and graphs each metric both recordings have.
+
+### Switching things off
+
+The Features section of the Quick Actions panel switches each part of Blackbox on or off: the recorder, keyframes, input recording, markers, error capture, watches, metrics, Entities capture and network capture. The presets set them all at once:
+
+| Preset | What runs |
+|---|---|
+| Off | Nothing; saving and loading states still work when you ask |
+| Save states only | No buffer; Blackbox only captures when you save |
+| Lightweight | A buffer of poses and markers, without keyframes, input or metrics. Scrubbing still works; re-simulation needs keyframes |
+| Full | Everything |
+
+Your switches are yours: they live in `UserSettings`, so turning something off doesn't change it for the rest of the team. The project defaults, and any presets you save for the team, live in `ProjectSettings`. Use Project Defaults puts your switches back to the team's.
+
+"Blackbox on" turns the whole thing off, from the panel, the Blackbox button on the toolbar, or Ctrl+Alt+B. Off, it removes its per-frame hooks, so it costs nothing. From code:
+
+```csharp
+Blackbox.ApplyPreset(BlackboxPreset.Lightweight);
+Blackbox.SetEnabled(BlackboxFeature.InputRecording, false);
+Blackbox.Active = false;
+```
+
+### Networked games
+
+Blackbox works with any networking library. Tell it this process's role when a session starts and ends:
+
+```csharp
+Blackbox.SetNetworkSession(NetworkRole.Host, peerId);
+Blackbox.SetNetworkSession(NetworkRole.None);   // after leaving
+```
+
+Network capture in the Quick Actions panel decides which peers record and save: every peer (Off), only the local player's client, every client, or only the host or server. Each capture records the mode, role and peer it came from (`snapshot.Network`). Nothing is restored while a session is live; load networked captures offline.
 
 Blackbox needs to know which objects are which from one session to the next, so it puts a `SnapshotId` on every scene root and prefab root when you save them. You don't have to do anything yourself, and prefab instances you spawn carry theirs with them. Spawning through `Blackbox.Spawn(prefab)` also remembers which prefab it came from, so a restore can bring the object back after it's been destroyed.
 
@@ -49,6 +111,8 @@ The recorder keeps `Recorder.BufferSeconds` of play (30 by default) and takes a 
 - Every field on your own MonoBehaviours, including private ones, plus lists, dictionaries, sets, arrays, structs and plain classes. Shared references stay shared and cycles are fine.
 - Entities (every world, every chunk), when the Entities package is installed.
 - Time scale, fixed timestep and `Random` state.
+
+While Blackbox is running, `UnityEngine.Random` only moves when your own code draws from it. Other code draws from it too: the Entities package at every frame, and the editor while paused. Blackbox undoes those draws, so a restored state plays out the same way every time. The catch is that your game gets a different, equally random, sequence than it would without Blackbox.
 
 Some things can't be captured, and Blackbox says so instead of guessing. Every capture comes with a coverage report listing what it couldn't save, so check the Quick Actions panel or the console after your first capture. The usual gaps:
 
@@ -89,7 +153,9 @@ Add the `BLACKBOX_BUILD_CAPTURE` scripting define to a development build and it 
 
 Blackbox writes three kinds of file. `.snap` and `.bbrec` are its own binary formats. `.bbbundle` is an ordinary zip.
 
-Both binary formats are designed to be read by later versions of Blackbox. Each starts with a four-byte tag and a version number. Everything after that is length-prefixed, so a reader can skip over anything it doesn't recognise. Strings are .NET's usual length-prefixed UTF-8. Neither format is compressed.
+Both binary formats are designed to be read by later versions of Blackbox. Each starts with a four-byte tag and a version number. Everything after that is length-prefixed, so a reader can skip over anything it doesn't recognise. Each component also carries the version of the serializer that wrote it, so one serializer can change without affecting the others. Files from every earlier format still load. Strings are .NET's usual length-prefixed UTF-8.
+
+Turn on Compress saved files in the Quick Actions panel (or set `Blackbox.CompressFiles`) to gzip files on disk. Compressed and plain files both load either way. Tools > Blackbox > Export Save State As JSON, the JSON button in the timeline, and `snapshot.ToJson()` write any capture as readable JSON, for code reviews or scripts.
 
 ### `.snap`: a save state
 
@@ -97,7 +163,7 @@ One moment of the game: everything needed to put the scene back exactly as it wa
 
 | Part | What's in it |
 |---|---|
-| Header | Tag `BBOX`, format version, Unity version, product name, the play session it was taken in, capture name, time |
+| Header | Tag `BBOX`, format version, Unity version, product name, the play session it was taken in, capture name, time, and (from format 4) the network capture mode, role and peer |
 | Scenes | The scenes that were loaded, so a restore can load any that are missing |
 | Filtered keys | Objects left out by `Blackbox.Filter`, which a restore leaves alone |
 | Time | Frame count and game time (for reference), time scale, fixed timestep, `Random` state |
@@ -112,7 +178,7 @@ One moment of the game: everything needed to put the scene back exactly as it wa
 A short example, a scene with one player:
 
 ```
-BBOX  v3  "6000.4.0f1"  "MyGame"  session 9f2c…  "before-boss"  2026-11-26 21:14
+BBOX  v4  "6000.4.0f1"  "MyGame"  session 9f2c…  "before-boss"  2026-11-26 21:14  network off
 scenes:    Level1 (Assets/Scenes/Level1.unity)
 time:      frame 1842, 30.7 s, timeScale 1, fixedDeltaTime 0.02
 roots:     Player  key 3a91…e0c2  prefab b41f…
@@ -139,11 +205,12 @@ A stretch of play, usually the recorder's last 30 seconds. It's built from keyfr
 | Markers | Logs, warnings, errors, `Blackbox.Mark` labels and scene loads, each tied to a frame |
 | Coverage | The coverage report from the first keyframe |
 | Traces | Module data, such as Input System events, which re-simulation feeds back in. A reader without that module skips them |
+| Metrics | From format 4: each metric's name and its value on every recorded frame |
 
 A short example, two frames of the same scene:
 
 ```
-BBRC  v3
+BBRC  v4
 keyframes:  frame 1800  <complete .snap>  physics phase 0.0083
 frames:     1800  dt 0.0167  timeScale 1  t 30.700  1 physics step  poses 0–0
             1801  dt 0.0167  timeScale 1  t 30.717  1 physics step  poses 1–1

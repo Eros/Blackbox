@@ -80,6 +80,7 @@ namespace Nerdova.Blackbox.Replay
         {
             if (Active)
                 return;
+            Blackbox.ThrowIfNetworkSessionLive();
             Branches.StopClock();
             State.Recording = recording;
             Recorder.Suspended = true;
@@ -95,10 +96,9 @@ namespace Nerdova.Blackbox.Replay
             StopResimulation();
             EndTraces();
             frame = Mathf.Clamp(frame, Recording.FirstFrame, Recording.LastFrame);
+            // A buffer recorded without keyframes (the Lightweight preset) still shows poses.
             var keyframe = Recording.KeyframeAtOrBefore(frame);
-            if (keyframe == null)
-                return;
-            if (keyframe != State.ShownKeyframe || State.ResimulatedFrame >= 0)
+            if (keyframe != null && (keyframe != State.ShownKeyframe || State.ResimulatedFrame >= 0))
                 SnapshotRestore.Apply(keyframe.Snapshot, new CoverageReport(), false);
             State.ShownKeyframe = keyframe;
             State.ResimulatedFrame = -1;

@@ -48,6 +48,8 @@ namespace Nerdova.Blackbox
             Application.logMessageReceived += OnLog;
         }
 
+        internal static void Uninstall() => Application.logMessageReceived -= OnLog;
+
         private static IEnumerator SaveRoutine(string note, string name)
         {
             Texture2D screenshot = null;

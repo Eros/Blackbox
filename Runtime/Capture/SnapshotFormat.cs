@@ -8,9 +8,11 @@ namespace Nerdova.Blackbox.Capture
     // Every component payload and field value is length-prefixed, so readers skip what they no longer understand.
     internal static class SnapshotFormat
     {
-        public const int Version = 3;
+        // Version 4 adds the network capture mode, role and peer to the header.
+        public const int Version = 4;
         public const int FirstVersionWithSections = 2;
         private const int FirstVersionWithNameTable = 3;
+        private const int FirstVersionWithNetwork = 4;
         public const string DontDestroyOnLoadScene = "DontDestroyOnLoad";
 
         const int Magic = 0x584F4242;
@@ -24,6 +26,25 @@ namespace Nerdova.Blackbox.Capture
             writer.Write(Blackbox.SessionId);
             writer.Write(name);
             writer.Write(DateTime.UtcNow.ToBinary());
+            var recordsNetwork = Blackbox.NetworkCaptureMode != NetworkCaptureMode.Off && Blackbox.IsEnabled(BlackboxFeature.NetworkCapture);
+            writer.Write((byte)(recordsNetwork ? Blackbox.NetworkCaptureMode : NetworkCaptureMode.Off));
+            writer.Write((byte)(recordsNetwork ? Blackbox.NetworkRole : NetworkRole.None));
+            writer.Write(recordsNetwork ? Blackbox.NetworkPeer : string.Empty);
+        }
+
+        // Where a capture came from in a network session; files from before version 4, and captures taken with network
+        // capture off, report Off, None and no peer.
+        public static (NetworkCaptureMode Mode, NetworkRole Role, string Peer) ReadNetwork(SnapshotReader reader)
+        {
+            reader.Position = 0;
+            reader.ReadInt32();
+            var version = reader.ReadInt32();
+            reader.ReadString();
+            reader.ReadString();
+            reader.ReadString();
+            reader.ReadString();
+            reader.ReadInt64();
+            return version < FirstVersionWithNetwork ? (NetworkCaptureMode.Off, NetworkRole.None, string.Empty) : ((NetworkCaptureMode)reader.ReadByte(), (NetworkRole)reader.ReadByte(), reader.ReadString());
         }
 
         public static (string Session, int Version) ReadHeader(SnapshotReader reader)
@@ -40,6 +61,13 @@ namespace Nerdova.Blackbox.Capture
             var session = reader.ReadString();
             reader.ReadString();
             reader.ReadInt64();
+            if (version >= FirstVersionWithNetwork)
+            {
+                reader.ReadByte();
+                reader.ReadByte();
+                reader.ReadString();
+            }
+
             return (session, version);
         }
 

@@ -1,5 +1,7 @@
 using System.IO;
+using Nerdova.Blackbox.Analysis;
 using Nerdova.Blackbox.Capture;
+using Nerdova.Blackbox.Core;
 
 namespace Nerdova.Blackbox
 {
@@ -24,18 +26,28 @@ namespace Nerdova.Blackbox
 
         public static Snapshot Load(string path)
         {
-            var data = File.ReadAllBytes(path);
+            var data = CaptureFiles.Read(path);
             using var reader = new SnapshotReader(new MemoryStream(data, false));
             return new Snapshot(Path.GetFileNameWithoutExtension(path), data, SnapshotFormat.Prepare(reader));
         }
 
-        public void Save(string path)
+        public void Save(string path) => CaptureFiles.Write(path, Data);
+
+        /// <summary>
+        /// Where the capture came from in a network session: the capture mode, the role and the peer id. Mode Off and role
+        /// None outside a session, with network capture off, or in files from before network capture existed.
+        /// </summary>
+        public (NetworkCaptureMode Mode, NetworkRole Role, string Peer) Network
         {
-            var directory = Path.GetDirectoryName(path);
-            if (!string.IsNullOrEmpty(directory))
-                Directory.CreateDirectory(directory);
-            File.WriteAllBytes(path, Data);
+            get
+            {
+                using var reader = OpenReader();
+                return SnapshotFormat.ReadNetwork(reader);
+            }
         }
+
+        /// <summary>The capture as JSON: every object with each captured value as text, for reading, diffing or scripts.</summary>
+        public string ToJson() => SnapshotJson.Write(this);
 
         internal SnapshotReader OpenReader()
         {

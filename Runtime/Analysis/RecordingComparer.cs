@@ -125,6 +125,7 @@ namespace Nerdova.Blackbox.Analysis
             Row("Logs", Count(_a, MarkerKind.Log), Count(_b, MarkerKind.Log), string.Empty, "0", false);
             Row("Keyframes", _a.Keyframes.Count, _b.Keyframes.Count, string.Empty, "0", false);
             Row("Coverage gaps", _a.Coverage.Entries.Count, _b.Coverage.Entries.Count, string.Empty, "0", _b.Coverage.Entries.Count > _a.Coverage.Entries.Count);
+            AddRecordedMetrics();
 
             notes.Add($"A covers {durationA:0.0} s ({_a.Frames.Count:N0} frames) and B {durationB:0.0} s ({_b.Frames.Count:N0} frames); "
                       + (_to >= _from ? $"they overlap for {_to - _from:0.0} s when aligned {_report.Alignment}." : $"they do not overlap when aligned {_report.Alignment}."));
@@ -436,6 +437,36 @@ namespace Nerdova.Blackbox.Analysis
             if (!_flattened.TryGetValue(snapshot, out var values))
                 _flattened[snapshot] = values = SnapshotFlattener.Flatten(snapshot);
             return values;
+        }
+
+        // Metrics both recordings have, other than frame time and object count, which the rows above already cover. Only
+        // Blackbox's own costs count as regressions when they grow; a game's metric, such as a score, may grow on purpose.
+        private void AddRecordedMetrics()
+        {
+            var names = _a.Metrics.Keys.Intersect(_b.Metrics.Keys)
+                .Where(name => name != Recorder.FrameTimeMetric && name != Recorder.TrackedObjectsMetric && _a.Metrics[name].Count > 0 && _b.Metrics[name].Count > 0);
+            foreach (var name in names.OrderBy(name => name))
+            {
+                var a = _a.Metrics[name];
+                var b = _b.Metrics[name];
+                var cost = name is Recorder.RecorderCostMetric or Recorder.GcAllocationMetric;
+                var meanA = a.Average(sample => sample.Value);
+                var meanB = b.Average(sample => sample.Value);
+                Row($"{name}, mean", meanA, meanB, string.Empty, "0.##", cost && Worse(meanA, meanB, 0.2, 0.05));
+                Row($"{name}, highest", a.Max(sample => sample.Value), b.Max(sample => sample.Value), string.Empty, "0.##", false);
+                _report.Series.Add(new MetricSeries(name, string.Empty, MetricPoints(_a, _startA, a), MetricPoints(_b, _startB, b)));
+            }
+        }
+
+        // At most 600 points per recording, placed at their frame's time.
+        private static List<Vector2> MetricPoints(Recording recording, double start, List<MetricSample> samples)
+        {
+            var step = Math.Max(1, samples.Count / 600);
+            var points = new List<Vector2>();
+            for (var i = 0; i < samples.Count; i += step)
+                if (recording.Contains(samples[i].Frame))
+                    points.Add(new Vector2((float)(recording.Frame(samples[i].Frame).Time - start), samples[i].Value));
+            return points;
         }
 
         private void Row(string name, double a, double b, string unit, string format, bool flagged)

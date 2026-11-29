@@ -1,10 +1,25 @@
 {
   "name": "com.nerdova.blackbox",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "displayName": "Blackbox",
   "description": "Captures gameplay state while you debug, restores it as save states you can keep playing from, and turns captures into tests.",
   "unity": "6000.0",
+  "license": "SEE LICENSE IN LICENSE.md",
+  "keywords": [
+    "debugging",
+    "save state",
+    "replay",
+    "testing",
+    "timeline"
+  ],
   "author": {
     "name": "Nerdova"
-  }
+  },
+  "samples": [
+    {
+      "displayName": "Drone Yard",
+      "description": "A small scene with a bug to find: drones that should be recycled get stranded. Shows save states, the timeline, watches, metrics and a registered manager.",
+      "path": "Samples~/Drone Yard"
+    }
+  ]
 }

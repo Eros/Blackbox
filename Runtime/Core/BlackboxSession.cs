@@ -26,11 +26,25 @@ namespace Nerdova.Blackbox.Core
         internal static void Start()
         {
             Current = new BlackboxSession();
+            if (Features.Active)
+                InstallHooks();
+            Modules.ResetSession();
+        }
+
+        internal static void InstallHooks()
+        {
             Recorder.Install();
             RandomGuard.Install();
             ErrorCapture.Install();
             BugBundle.Install();
-            Modules.ResetSession();
+        }
+
+        internal static void RemoveHooks()
+        {
+            Recorder.Uninstall();
+            Features.RemoveSystems(typeof(RandomGuard));
+            ErrorCapture.Uninstall();
+            BugBundle.Uninstall();
         }
     }
 }

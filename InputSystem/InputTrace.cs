@@ -181,7 +181,7 @@ namespace Nerdova.Blackbox.InputSystem
 
         private void OnEvent(InputEventPtr eventPtr, InputDevice device)
         {
-            if (!Recorder.Enabled || Recorder.Suspended || _replaying)
+            if (!Recorder.Enabled || Recorder.Suspended || _replaying || !Blackbox.IsEnabled(BlackboxFeature.InputRecording))
                 return;
             var type = (int)eventPtr.type;
             if (type != StateEvent.Type && type != DeltaStateEvent.Type && type != TextEvent.Type)

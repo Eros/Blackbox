@@ -3,6 +3,7 @@ using System.Diagnostics;
 using Nerdova.Blackbox.Capture;
 using Nerdova.Blackbox.Core;
 using Nerdova.Blackbox.Replay;
+using Unity.Profiling;
 using UnityEngine;
 using UnityEngine.LowLevel;
 using UnityEngine.PlayerLoop;
@@ -73,11 +74,21 @@ namespace Nerdova.Blackbox
 
         internal static List<IFrameTrace> Traces => Modules.Traces;
 
+        internal const string FrameTimeMetric = "Frame time (ms)";
+        internal const string RecorderCostMetric = "Recorder (ms)";
+        internal const string TrackedObjectsMetric = "Tracked objects";
+        internal const string GcAllocationMetric = "GC alloc (KB)";
+
         private static SessionState State => BlackboxSession.Current.RecorderState;
+
+        // Started with the recorder's hooks and stopped with them; it reads the bytes the previous frame allocated.
+        private static ProfilerRecorder _gcAllocations;
 
         // Runs at the start of every play session, so each hookup removes itself first.
         internal static void Install()
         {
+            _gcAllocations.Dispose();
+            _gcAllocations = ProfilerRecorder.StartNew(ProfilerCategory.Memory, "GC Allocated In Frame");
             Application.logMessageReceived -= OnLog;
             Application.logMessageReceived += OnLog;
             SceneManager.sceneLoaded -= OnSceneLoaded;
@@ -102,6 +113,14 @@ namespace Nerdova.Blackbox
             PlayerLoop.SetPlayerLoop(loop);
         }
 
+        internal static void Uninstall()
+        {
+            _gcAllocations.Dispose();
+            Application.logMessageReceived -= OnLog;
+            SceneManager.sceneLoaded -= OnSceneLoaded;
+            Features.RemoveSystems(typeof(Recorder));
+        }
+
         /// <summary>Starts a new buffer, for example after state jumps somewhere the recording cannot follow.</summary>
         public static void Clear()
         {
@@ -116,10 +135,18 @@ namespace Nerdova.Blackbox
                 trace.Clear();
         }
 
+        // Values reported during a frame are stored with it at the end of the frame; the last report of a name wins.
+        internal static void ReportMetric(string name, float value)
+        {
+            var state = State;
+            if (state.Enabled && !state.Suspended && Features.IsEnabled(BlackboxFeature.Metrics))
+                state.PendingMetrics[name] = value;
+        }
+
         internal static void AddMarker(MarkerKind kind, string text)
         {
             var state = State;
-            if (state.Enabled && !state.Suspended)
+            if (state.Enabled && !state.Suspended && Features.IsEnabled(BlackboxFeature.Markers))
                 state.Current.Markers.Add(new Marker(state.NextFrame, kind, text));
         }
 
@@ -144,7 +171,7 @@ namespace Nerdova.Blackbox
             var fixedSteps = state.FixedSteps;
             state.FixedSteps = 0;
             Timeline.OnEndOfFrame();
-            if (!state.Enabled || state.Suspended || !Application.isPlaying)
+            if (!state.Enabled || state.Suspended || !Application.isPlaying || !Blackbox.CapturesHere)
             {
                 Branches.StopClock();
                 return;
@@ -167,17 +194,41 @@ namespace Nerdova.Blackbox
                 trace.RecordFrame(frame);
 
             state.FramesSinceKeyframe++;
-            if (Branches.KeyframeDue(frame) ?? IsKeyframeDue(state, recording))
+            if (!Features.IsEnabled(BlackboxFeature.Keyframes))
+            {
+                if (Time.unscaledTimeAsDouble - state.LastKeyframeTime >= KeyframeSeconds)
+                {
+                    state.LastKeyframeTime = Time.unscaledTimeAsDouble;
+                    TrimBuffer(state, recording);
+                }
+            }
+            else if (Branches.KeyframeDue(frame) ?? IsKeyframeDue(state, recording))
+            {
                 CaptureKeyframe(state, recording, frame);
+            }
             Branches.OnEndOfFrame(frame);
 
             var ticks = Stopwatch.GetTimestamp() - start;
             state.LastCostMs = ticks * 1000.0 / Stopwatch.Frequency;
             state.MaxCostMs = System.Math.Max(state.MaxCostMs, state.LastCostMs);
             state.AverageTicks = state.AverageTicks == 0 ? ticks : state.AverageTicks * 0.95 + ticks * 0.05;
+            if (Features.IsEnabled(BlackboxFeature.Metrics))
+                RecordMetrics(state, recording, frame);
 
             ErrorCapture.AfterFrame();
             Watches.AfterFrame();
+        }
+
+        private static void RecordMetrics(SessionState state, Recording recording, int frame)
+        {
+            recording.AddMetric(FrameTimeMetric, frame, Time.unscaledDeltaTime * 1000f);
+            recording.AddMetric(RecorderCostMetric, frame, (float)state.LastCostMs);
+            recording.AddMetric(TrackedObjectsMetric, frame, SnapshotId.Active.Count);
+            if (_gcAllocations.Valid)
+                recording.AddMetric(GcAllocationMetric, frame, _gcAllocations.LastValue / 1024f);
+            foreach (var (name, value) in state.PendingMetrics)
+                recording.AddMetric(name, frame, value);
+            state.PendingMetrics.Clear();
         }
 
         private static void CaptureKeyframe(SessionState state, Recording recording, int frame)
@@ -193,7 +244,11 @@ namespace Nerdova.Blackbox
             state.FramesSinceKeyframe = 0;
             state.LastKeyframeTime = Time.unscaledTimeAsDouble;
             state.KeyframeDue = false;
+            TrimBuffer(state, recording);
+        }
 
+        private static void TrimBuffer(SessionState state, Recording recording)
+        {
             var cutoff = Time.unscaledTimeAsDouble - BufferSeconds;
             var oldest = recording.FirstFrame;
             for (var i = 0; i < recording.Frames.Count && recording.Frames[i].Time < cutoff; i++)
@@ -250,6 +305,7 @@ namespace Nerdova.Blackbox
         internal sealed class SessionState
         {
             public readonly Dictionary<SnapshotId, int> TrackIndices = new();
+            public readonly Dictionary<string, float> PendingMetrics = new();
             public Recording Current = new();
             public bool Enabled;
             public bool Suspended;
