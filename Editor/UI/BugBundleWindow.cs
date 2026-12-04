@@ -44,9 +44,9 @@ namespace Nerdova.Blackbox.Editor.UI
         private static bool CanSaveFromEditor() => EditorApplication.isPlaying;
 
         [OnOpenAsset]
-        private static bool OpenAsset(int instanceId, int line)
+        private static bool OpenAsset(EntityId entityId, int line)
         {
-            var path = AssetDatabase.GetAssetPath(instanceId);
+            var path = AssetDatabase.GetAssetPath(entityId);
             if (!path.EndsWith(BugBundle.Extension, System.StringComparison.OrdinalIgnoreCase))
                 return false;
             Open(Path.GetFullPath(path));

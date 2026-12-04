@@ -138,7 +138,7 @@ namespace Nerdova.Blackbox
             {
                 if (Time.unscaledTimeAsDouble - refreshed > InstanceRefreshSeconds)
                 {
-                    instances = Object.FindObjectsByType(type, FindObjectsSortMode.None);
+                    instances = Object.FindObjectsByType(type);
                     refreshed = Time.unscaledTimeAsDouble;
                 }
 
