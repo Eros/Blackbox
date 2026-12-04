@@ -14,6 +14,13 @@ namespace Nerdova.Blackbox.Entities.Tests
 {
     public class EntitiesTests
     {
+        // Reflection: Entities 6.6+ marks class IComponentData access obsolete as an error, but it still works at runtime.
+        private object CallManaged(string name, params object[] args) => typeof(EntityManagerManagedComponentExtensions).GetMethods()
+            .First(method => method.Name == name && method.IsGenericMethodDefinition && method.GetParameters().Length == args.Length + 1 && method.GetParameters()[1].ParameterType == typeof(Entity))
+            .MakeGenericMethod(typeof(TestNotes)).Invoke(null, new object[] { EntityManager }.Concat(args).ToArray());
+
+        private TestNotes GetNotes(Entity entity) => (TestNotes)CallManaged("GetComponentData", entity);
+
         private readonly List<GameObject> _objects = new();
         private World _world;
         private SystemHandle _system;
@@ -52,7 +59,7 @@ namespace Nerdova.Blackbox.Entities.Tests
             var trail = EntityManager.AddBuffer<TestTrail>(walker);
             trail.Add(new TestTrail { Value = 1 });
             trail.Add(new TestTrail { Value = 2 });
-            EntityManager.AddComponentData(walker, new TestNotes { Lines = { "hello" } });
+            CallManaged("AddComponentData", walker, new TestNotes { Lines = { "hello" } });
             EntityManager.AddSharedComponent(walker, new TestTeam { Value = 2 });
 
             var follower = new GameObject("Follower", typeof(SnapshotId), typeof(EntityFollower)).GetComponent<EntityFollower>();
@@ -68,7 +75,7 @@ namespace Nerdova.Blackbox.Entities.Tests
             EntityManager.SetComponentData(walker, new TestMover { Position = new float3(100f), Velocity = new float3(0f, 1f, 0f) });
             EntityManager.SetComponentEnabled<TestAlive>(walker, false);
             EntityManager.GetBuffer<TestTrail>(walker).Add(new TestTrail { Value = 3 });
-            EntityManager.GetComponentData<TestNotes>(walker).Lines.Add("junk");
+            GetNotes(walker).Lines.Add("junk");
             EntityManager.SetSharedComponent(walker, new TestTeam { Value = 5 });
             follower.target = Entity.Null;
             yield return null;
@@ -84,7 +91,7 @@ namespace Nerdova.Blackbox.Entities.Tests
             Assert.That(EntityManager.GetComponentData<TestMover>(walker).Position.y, Is.InRange(capturedHeight, capturedHeight + 0.5f));
             Assert.IsTrue(EntityManager.IsComponentEnabled<TestAlive>(walker));
             CollectionAssert.AreEqual(new[] { 1, 2 }, EntityManager.GetBuffer<TestTrail>(walker).AsNativeArray().ToArray().Select(element => element.Value));
-            CollectionAssert.AreEqual(new[] { "hello" }, EntityManager.GetComponentData<TestNotes>(walker).Lines);
+            CollectionAssert.AreEqual(new[] { "hello" }, GetNotes(walker).Lines);
             Assert.AreEqual(2, EntityManager.GetSharedComponent<TestTeam>(walker).Value);
 
             var restoredHeight = EntityManager.GetComponentData<TestMover>(walker).Position.y;

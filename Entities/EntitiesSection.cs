@@ -30,6 +30,12 @@ namespace Nerdova.Blackbox.Entities
         private static readonly MethodInfo SetComponentObjectMethod = typeof(EntityManager).GetMethod("SetComponentObject",
             BindingFlags.Instance | BindingFlags.NonPublic, null, new[] { typeof(Entity), typeof(ComponentType), typeof(object) }, null);
 
+        // Called by reflection: Entities 6.6+ marks managed-component access obsolete as an error, but it still works at runtime.
+        private static readonly MethodInfo GetComponentObjectMethod = typeof(EntityManager).GetMethods(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)
+            .FirstOrDefault(method => method.Name == "GetComponentObject" && method.IsGenericMethodDefinition
+                                      && method.GetParameters().Length == 2 && method.GetParameters()[1].ParameterType == typeof(ComponentType))
+            ?.MakeGenericMethod(typeof(object));
+
         private static readonly Dictionary<Type, MethodInfo> SetSharedByType = new();
 
         private IReadOnlyDictionary<Entity, Hash128> _captureKeys;
@@ -210,7 +216,7 @@ namespace Nerdova.Blackbox.Entities
                 }
                 case Kind.Managed:
                 {
-                    var component = context.EntityManager.GetComponentObject<object>(context.Entity, context.Type);
+                    var component = GetComponentObject(context);
                     writer.Write(component != null);
                     if (component != null)
                         fields.WriteMembers(component, type);
@@ -237,14 +243,19 @@ namespace Nerdova.Blackbox.Entities
             }
         }
 
+        private static object GetComponentObject(in ComponentContext context) =>
+            GetComponentObjectMethod?.Invoke(context.EntityManager, new object[] { context.Entity, context.Type });
+
         private static Kind KindOf(TypeIndex typeIndex, in TypeManager.TypeInfo info, Type type, CaptureFilter filter)
         {
             if (type == null || filter.Excludes(type) || type.IsDefined(typeof(NoSnapshotAttribute), false) || info.Category == TypeManager.TypeCategory.UnityEngineObject)
                 return Kind.Membership;
             if (typeIndex.IsSharedComponentType)
                 return Kind.Shared;
+#pragma warning disable CS0618 // managed components are deprecated in Entities 6.6+ but still exist
             if (typeIndex.IsManagedComponent)
                 return Kind.Managed;
+#pragma warning restore CS0618
             if (typeIndex.IsBuffer)
                 return Kind.Buffer;
             return info.IsZeroSized ? Kind.Membership : Kind.Data;
@@ -494,7 +505,7 @@ namespace Nerdova.Blackbox.Entities
                 {
                     if (!reader.ReadBoolean())
                         return;
-                    var target = context.EntityManager.GetComponentObject<object>(context.Entity, context.Type);
+                    var target = GetComponentObject(context);
                     if (target == null && SetComponentObjectMethod == null)
                     {
                         context.Report.Add(type.Name, "this Entities version cannot attach a managed component from outside; left empty");
