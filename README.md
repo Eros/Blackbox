@@ -12,7 +12,7 @@ Licensed under the Standard Unity Asset Store EULA.
 
 Soon - Awaiting Unity Approval
 
-To try it straight away, import the Drone Yard sample from the Package Manager (Blackbox > Samples). Drones in it should be recycled when their fuel runs out, but they get stranded. The on-screen guide walks you through finding out why with save states, the timeline and a watch.
+To try it straight away, import the Drone Yard sample from the Package Manager (Blackbox > Samples). Drones in it should be recycled when their fuel runs out, but they get stranded. The on-screen guide walks you through finding out why with save states, the timeline and a watch. The sample uses URP materials. In a Built-in render pipeline project the drones and ground appear pink, but everything else works.
 
 ## Using it in the editor
 

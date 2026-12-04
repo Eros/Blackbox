@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace Nerdova.Blackbox.Demo
@@ -13,9 +14,16 @@ namespace Nerdova.Blackbox.Demo
         private Vector3 _target;
         private float _fuel;
 
+        // Every drone in the scene, kept up to date so the yard never has to search for them.
+        public static readonly List<Drone> All = new();
+
         public float Fuel => _fuel;
 
         public bool Stranded => _fuel < 0f;
+
+        private void OnEnable() => All.Add(this);
+
+        private void OnDisable() => All.Remove(this);
 
         private void Start()
         {

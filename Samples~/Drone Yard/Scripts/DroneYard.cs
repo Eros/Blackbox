@@ -15,7 +15,7 @@ namespace Nerdova.Blackbox.Demo
         {
             ScoreKeeper.Reset();
             // The first stranded drone saves the last 30 seconds as a recording and pauses, so you can look back at it.
-            Watches.Add("stranded drone", () => FindObjectsByType<Drone>().Any(drone => drone.Stranded), WatchAction.Save | WatchAction.Pause, 60f);
+            Watches.Add("stranded drone", () => Drone.All.Any(drone => drone.Stranded), WatchAction.Save | WatchAction.Pause, 60f);
         }
 
         private void Update()
@@ -31,7 +31,7 @@ namespace Nerdova.Blackbox.Demo
                     Blackbox.Mark($"{ScoreKeeper.Instance.Launched} drones launched");
             }
 
-            var drones = FindObjectsByType<Drone>();
+            var drones = Drone.All;
             Blackbox.Metric("Drones flying", drones.Count(drone => !drone.Stranded));
             Blackbox.Metric("Drones stranded", drones.Count(drone => drone.Stranded));
         }

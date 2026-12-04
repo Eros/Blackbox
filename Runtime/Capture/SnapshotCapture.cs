@@ -59,7 +59,7 @@ namespace Nerdova.Blackbox.Capture
             var roots = new List<SnapshotId>();
             var filteredKeys = new List<Hash128>();
             var keys = new HashSet<Hash128>();
-            foreach (var id in Object.FindObjectsByType<SnapshotId>(FindObjectsInactive.Include))
+            foreach (var id in SceneObjects.FindAll<SnapshotId>(FindObjectsInactive.Include))
             {
                 var scene = id.gameObject.scene;
                 if (!scene.isLoaded)

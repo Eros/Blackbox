@@ -27,7 +27,7 @@
   "samples": [
     {
       "displayName": "Drone Yard",
-      "description": "A small scene with a bug to find: drones that should be recycled get stranded. Shows save states, the timeline, watches, metrics and a registered manager.",
+      "description": "A small scene with a bug to find: drones that should be recycled get stranded. Shows save states, the timeline, watches, metrics and a registered manager. Uses URP materials; they appear pink in Built-in render pipeline projects.",
       "path": "Samples~/Drone Yard"
     }
   ]

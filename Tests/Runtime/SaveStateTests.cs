@@ -5,6 +5,7 @@ using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
 using NUnit.Framework;
+using Nerdova.Blackbox.Core;
 using UnityEngine;
 using UnityEngine.TestTools;
 using Debug = UnityEngine.Debug;
@@ -28,7 +29,7 @@ namespace Nerdova.Blackbox.Tests
         [TearDown]
         public void TearDown()
         {
-            foreach (var id in Object.FindObjectsByType<SnapshotId>(FindObjectsInactive.Include))
+            foreach (var id in SceneObjects.FindAll<SnapshotId>(FindObjectsInactive.Include))
                 Object.Destroy(id.gameObject);
             Object.Destroy(_walkerPrefab);
             Object.Destroy(_cratePrefab);
@@ -80,7 +81,7 @@ namespace Nerdova.Blackbox.Tests
 
             yield return Blackbox.Restore(Snapshot.Load(path));
 
-            var walkers = Object.FindObjectsByType<Walker>(FindObjectsInactive.Exclude);
+            var walkers = SceneObjects.FindAll<Walker>(FindObjectsInactive.Exclude);
             CollectionAssert.AreEquivalent(keys, walkers.Select(KeyOf));
             Assert.IsTrue(extra == null, "the object spawned after the capture is destroyed");
 

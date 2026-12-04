@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using Nerdova.Blackbox.Core;
 using UnityEngine;
 
 namespace Nerdova.Blackbox.Capture
@@ -14,7 +15,7 @@ namespace Nerdova.Blackbox.Capture
         public void Refresh()
         {
             Ids.Clear();
-            foreach (var id in Object.FindObjectsByType<SnapshotId>(FindObjectsInactive.Include))
+            foreach (var id in SceneObjects.FindAll<SnapshotId>(FindObjectsInactive.Include))
                 if (id.gameObject.scene.isLoaded)
                     Ids.TryAdd(id.Key, id);
         }
