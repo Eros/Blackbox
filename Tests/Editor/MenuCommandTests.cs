@@ -48,7 +48,9 @@ namespace Nerdova.Blackbox.Editor.Tests
                 if (Directory.Exists(folder))
                     Directory.Delete(folder, true);
             AssetDatabase.DeleteAsset(AssetFolder);
-            File.Delete(Path.Combine(Blackbox.CaptureDirectory, PlayFromStateName + ".snap"));
+            var state = Path.Combine(Blackbox.CaptureDirectory, PlayFromStateName + ".snap");
+            if (File.Exists(state)) // the Captures folder does not exist yet in a fresh project
+                File.Delete(state);
         }
 
         [Test]
