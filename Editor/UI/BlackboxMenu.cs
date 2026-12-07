@@ -38,9 +38,12 @@ namespace Nerdova.Blackbox.Editor.UI
                 return;
             }
 
-            SessionState.SetString(PlayFromStateKey, name);
+            QueueStateForPlayMode(name);
             EditorApplication.EnterPlaymode();
         }
+
+        // Split out of PlayFromState for testing: MenuCommandTests queues a state, then enters play mode itself.
+        internal static void QueueStateForPlayMode(string name) => SessionState.SetString(PlayFromStateKey, name);
 
         [MenuItem(PlayFromStateItem, true)]
         private static bool CanPlayFromLatestState() => !EditorApplication.isPlaying && LatestStateName() != null;
@@ -70,11 +73,13 @@ namespace Nerdova.Blackbox.Editor.UI
                 WriteJson(Snapshot.Load(path), Path.ChangeExtension(path, ".json"));
         }
 
-        internal static void WriteJson(Snapshot snapshot, string path)
+        // reveal exists for testing: MenuCommandTests passes false so a test run does not open Explorer.
+        internal static void WriteJson(Snapshot snapshot, string path, bool reveal = true)
         {
             File.WriteAllText(path, snapshot.ToJson());
             Debug.Log($"Blackbox wrote {path}");
-            EditorUtility.RevealInFinder(path);
+            if (reveal)
+                EditorUtility.RevealInFinder(path);
         }
 
         internal static void SaveRecording()

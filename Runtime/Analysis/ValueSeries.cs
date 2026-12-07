@@ -6,8 +6,7 @@ using System.Linq;
 namespace Nerdova.Blackbox.Analysis
 {
     // Numbers read from flattened values, one sample per keyframe, for value graphs.
-    internal static class ValueSeries
-    {
+    internal static class ValueSeries {
         // A sharp change is a step of at least this share of the series' range and this many times its median step, so a
         // steady drain sampled a few times does not count.
         private const float SharpShare = 0.25f;

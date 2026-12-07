@@ -26,10 +26,13 @@ namespace Nerdova.Blackbox.Editor.Testing
             var name = Path.GetFileNameWithoutExtension(capture);
             var file = EditorUtility.SaveFilePanelInProject("Generate test", ClassName(name), "cs",
                 "Choose where the test goes. Folders without a test assembly get one.", "Assets");
-            if (!string.IsNullOrEmpty(file))
-                Generate(capture, file);
+            if (string.IsNullOrEmpty(file))
+                return;
+            Generate(capture, file);
+            AssetDatabase.OpenAsset(AssetDatabase.LoadAssetAtPath<MonoScript>(file));
         }
 
+        // Opening the script is left to the menu command for testing: MenuCommandTests calls this without launching the code editor.
         internal static void Generate(string capturePath, string scriptPath)
         {
             var projectRoot = Path.GetDirectoryName(Application.dataPath) ?? string.Empty;
@@ -44,7 +47,6 @@ namespace Nerdova.Blackbox.Editor.Testing
             File.WriteAllText(scriptPath, Stub(className, TestName(Path.GetFileNameWithoutExtension(capturePath)), relative ?? fullCapture.Replace('\\', '/')));
             EnsureTestAssembly(Path.GetDirectoryName(scriptPath));
             AssetDatabase.Refresh();
-            AssetDatabase.OpenAsset(AssetDatabase.LoadAssetAtPath<MonoScript>(scriptPath));
             Debug.Log($"Blackbox generated {scriptPath}. It fails until you replace Assert.Fail with the expected outcome.");
         }
 
