@@ -10,7 +10,9 @@ Licensed under the Standard Unity Asset Store EULA.
 
 ## Installing
 
-Soon - Awaiting Unity Approval
+1. Get Blackbox from its [Asset Store page](https://assetstore.unity.com/packages/tools/blackbox-6648493) and add it to your assets.
+2. In Unity, open Window > Package Manager and choose My Assets.
+3. Select Blackbox, click Download, then Install.
 
 To try it straight away, import the Drone Yard sample from the Package Manager (Blackbox > Samples). Drones in it should be recycled when their fuel runs out, but they get stranded. The on-screen guide walks you through finding out why with save states, the timeline and a watch. The sample uses URP materials. In a Built-in render pipeline project the drones and ground appear pink, but everything else works.
 
